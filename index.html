@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Siaga Air — Portal Bantuan Air Bersih</title>
+  <meta name="description" content="Siaga Air: aplikasi pelaporan dan penyaluran bantuan air bersih untuk warga Desa Ban, Kubu, Karangasem, Bali.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230b3b5e' d='M16 2C16 2 5 14 5 21a11 11 0 0 0 22 0C27 14 16 2 16 2z'/%3E%3Cpath fill='%232f9be8' d='M16 9c0 0-6 6.6-6 10.5a6 6 0 0 0 12 0C22 15.6 16 9 16 9z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Seluruh tampilan dirender oleh js/app.js (SPA dengan routing hash) -->
+  <div id="app"></div>
+
+  <!-- Dialog konfirmasi umum -->
+  <div id="dialog-overlay" class="dialog-overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-judul">
+      <h3 id="dialog-judul">Konfirmasi</h3>
+      <p id="dialog-pesan"></p>
+      <div class="dialog-aksi">
+        <button type="button" class="btn btn-garis" id="dialog-batal">Batal</button>
+        <button type="button" class="btn btn-primer" id="dialog-ok">Ya, lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notifikasi singkat -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

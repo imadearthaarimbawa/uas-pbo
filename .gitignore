@@ -1,0 +1,23 @@
+# Sistem operasi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Log & file sementara
+*.log
+*.tmp
+tmp/
+
+# Konfigurasi lokal (jangan commit password asli)
+api/config.local.php
+.env
+
+# Dependensi (proyek ini tanpa framework, ini jaga-jaga)
+node_modules/
+vendor/
