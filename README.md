@@ -63,10 +63,14 @@ ke kondisi awal.
 
 ## Cara menjalankan online (GitHub Pages)
 
-Repo ini otomatis ter-deploy sebagai situs statis di GitHub Pages lewat
-GitHub Actions (`.github/workflows/deploy-pages.yml`): setiap push ke branch
-`main` akan men-deploy ulang situsnya. Situs online di
-`https://imadearthaarimbawa.github.io/uas-pbo/`.
+Situs ini di-deploy sebagai situs statis di GitHub Pages dari branch `main`:
+
+1. Di GitHub buka repo ini → **Settings → Pages**.
+2. Pada **Build and deployment → Source**, pilih **Deploy from a branch**.
+3. Branch: `main`, folder: `/ (root)`, lalu **Save**.
+4. Tunggu ±1 menit. Situs online di
+   `https://imadearthaarimbawa.github.io/uas-pbo/` dan otomatis ter-update
+   setiap ada push baru ke `main`.
 
 Routing memakai hash (`#/masuk`, `#/laporan-saya`, `#/dasbor`, dst) supaya
 semua halaman jalan di GitHub Pages tanpa konfigurasi server.
