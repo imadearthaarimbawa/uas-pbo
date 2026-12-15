@@ -1,4 +1,4 @@
-# Siaga Air — Portal Bantuan Air Bersih
+# Siaga Air — Posko Bantuan Air Bersih Desa Ban
 
 Aplikasi web pelaporan dan penyaluran bantuan air bersih untuk warga
 **Desa Ban, Kubu, Karangasem, Bali**. Dibuat untuk tugas **UAS PBO**
@@ -7,40 +7,60 @@ JavaScript vanilla (plus PHP vanilla + MySQL untuk versi lokal Laragon).
 
 Warga bisa melaporkan kebutuhan air bersih, petugas memverifikasi laporan
 dengan rekomendasi skor prioritas, mencatat penyaluran, dan melihat
-rekapitulasi. Tampilannya responsif: versi web memakai sidebar, versi
-mobile memakai header + tab menu, satu kolom, dan tabel berubah jadi list.
+rekapitulasi.
+
+Identitas visualnya **"buku catatan posko"**: tinta petrol di atas kertas
+hangat, garis kontur terasering subak, stempel status yang sedikit miring,
+label mono huruf kapital, tipografi display serif (Fraunces) berpadu IBM
+Plex Sans/Mono, dan ikon garis SVG buatan sendiri. Halaman masuk berupa
+poster editorial dengan ledger statistik dan ticker jadwal tangki; dasbor
+petugas punya grafik tren, donat status, dan peta skematik dusun Desa Ban
+yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global
+(tombol `/`), notifikasi kabar posko, dan tampilan mobile dengan tab bawah.
 
 ## Fitur
 
+**Umum**
+
+- Pencarian global di topbar (ID laporan, nama pelapor, dusun/wilayah)
+  dengan hasil dropdown; tombol `/` untuk fokus, Enter membuka hasil pertama
+- Notifikasi kabar posko (lonceng + badge belum dibaca): terbentuk saat
+  status laporan berubah, bisa ditandai semua dibaca
+- Mode gelap/terang tersimpan, halaman bantuan/FAQ + alur penanganan,
+  profil (ubah nama/telepon, ganti kata sandi), reset data demo,
+  halaman 404 yang rapi, dialog konfirmasi dan toast konsisten
+
 **Ruang Warga**
 
-- Daftar akun & masuk
-- **Laporan saya** — riwayat laporan dengan status (Menunggu, Disetujui,
-  Ditangani, Selesai, Ditolak)
-- **Buat laporan** — nama pelapor, alamat wilayah (dusun dan desa),
-  anggota keluarga, jumlah keluarga terdampak, ketersediaan air saat ini,
-  perkiraan kebutuhan (liter), dan keterangan tambahan; ID laporan
-  (`SA-xxx`) dibuat otomatis
-- **Detail laporan** — rincian kebutuhan air + timeline riwayat penanganan
+- Daftar akun & masuk (ada tombol isi akun demo)
+- **Laporan saya** — pencarian teks, saringan status, urutan
+  terbaru/terlama/kebutuhan terbesar; status Menunggu, Disetujui,
+  Ditangani, Selesai, Ditolak, Dibatalkan
+- **Buat laporan** — kalkulator estimasi kebutuhan (anggota per keluarga x
+  keluarga terdampak x liter/orang/hari, patokan 20 L) yang mengisi field
+  kebutuhan, unggah foto kondisi (diperkecil otomatis, tampil di detail),
+  ID `SA-xxx` otomatis
+- **Ubah / batalkan laporan** yang masih Menunggu (dengan konfirmasi;
+  statistik menyesuaikan)
+- **Detail laporan** — rincian, foto, timeline riwayat penanganan, cetak
+  ringkasan (stylesheet print), tautan telepon/WhatsApp posko
 
 **Ruang Petugas**
 
-- **Dasbor** — 6 kartu statistik (laporan masuk, menunggu verifikasi,
-  disetujui, sedang ditangani, selesai, air tercatat), *Laporan terbaru*,
-  kartu *Perlu diperiksa*, dan *Penyaluran berikutnya*
-- **Verifikasi** — kartu laporan + **Rekomendasi prioritas** (skor simulasi
-  0–12: ketersediaan air maks 5 poin, keluarga terdampak maks 4 poin, lama
-  menunggu maks 3 poin), tombol **Tolak/Setujui** (menolak wajib mengisi
-  alasan penolakan), dan tabel *Antrean penanganan*
-- **Distribusi** — form *Catat penyaluran* (laporan/penerima, tanggal,
-  volume, petugas, status penyaluran **Terjadwal/Selesai**) + tabel
-  *Riwayat penyaluran*. Rencana dan realisasi dipisahkan: volume
-  **Terjadwal** belum dihitung sebagai bantuan yang sudah disalurkan
-- **Rekapitulasi** — *Filter rekap* **Periode** (awal: 1–9 Des 2026) dan
-  **Wilayah** (awal: Desa Ban) dengan tombol *Terapkan filter*, statistik
-  air disalurkan / keluarga penerima / penyaluran selesai, daftar
-  *Penyaluran selesai*, dan unduh CSV. Rekap hanya mencakup penyaluran
-  berstatus **Selesai**
+- **Dasbor** — strip KPI ledger, grafik tren laporan 7 hari, donat
+  komposisi status, **peta skematik dusun** Desa Ban yang bisa diklik
+  untuk menyaring, antrean prioritas terurut skor, jadwal tangki terdekat
+- **Verifikasi** — saringan semua/menunggu/sudah diputuskan, antrean urut
+  skor prioritas 0–12, panel detail termasuk foto dan keterangan,
+  **Rekomendasi prioritas**, Tolak/Setujui (menolak wajib alasan),
+  riwayat keputusan terakhir
+- **Distribusi** — indikator **stok tangki** (kapasitas 20.000 L, sisa
+  berkurang saat realisasi, bisa isi ulang), jadwal mendatang dengan
+  tombol *Tandai selesai*, ubah/hapus catatan penyaluran, form catat
+  penyaluran Terjadwal/Selesai (rencana dan realisasi dipisahkan)
+- **Rekapitulasi** — saringan rentang tanggal dari–sampai + wilayah +
+  dusun, grafik batang volume per dusun, unduh CSV sesuai saringan,
+  cetak rekap. Rekap hanya mencakup penyaluran berstatus **Selesai**
 
 Semua statistik dihitung dari data, bukan angka tempelan. Data contoh awal
 sesuai desain Figma: 26 laporan SA-002–SA-027 (8 Menunggu, 6 Disetujui,
@@ -92,8 +112,9 @@ Versi lokal memakai MySQL sungguhan lewat API PHP vanilla (PDO).
    ke `http://localhost/phpmyadmin`.
 4. Di phpMyAdmin, klik tab **Import**, pilih file
    `C:\laragon\www\uas-pbo\database\schema.sql`, lalu klik **Import/Go**.
-   Database **`siaga_air`** beserta tabel `users`, `laporan`, `distribusi`,
-   `riwayat_status` dan data contohnya akan dibuat otomatis
+   Database **`siaga_air`** beserta tabel `users`, `laporan` (termasuk kolom
+   `foto`), `distribusi`, `riwayat_status`, `notifikasi`, `stok_tangki`
+   dan data contohnya akan dibuat otomatis
    (akun demo sama seperti tabel di atas, password tersimpan sebagai
    hash bcrypt).
 5. Buka websitenya di browser: **`http://uas-pbo.test`**
@@ -114,11 +135,15 @@ kosong. Kalau MySQL kamu memakai password, isi `DB_PASS` di file itu.
 |--------|-----------------------|-----------------------------------------------------|
 | GET    | `api/laporan.php`     | Daftar laporan (filter `?status=`, `?wilayah=`, `?email=`) |
 | GET    | `api/laporan.php?id=SA-026` | Detail laporan + riwayat + distribusi         |
-| POST   | `api/laporan.php`     | Buat laporan baru (body JSON)                       |
-| PATCH  | `api/laporan.php`     | Ubah status/verifikasi (body JSON `{id, status}`)   |
-| GET    | `api/distribusi.php`  | Riwayat penyaluran                                  |
-| POST   | `api/distribusi.php`  | Catat penyaluran + ubah status laporan              |
-| POST   | `api/auth.php`        | Masuk/daftar (`{aksi: "masuk" \| "daftar", ...}`)   |
+| POST   | `api/laporan.php`     | Buat laporan baru (body JSON, boleh ada `foto`)     |
+| PATCH  | `api/laporan.php`     | Ubah status/verifikasi/batal (`{id, status}`)       |
+| PUT    | `api/laporan.php`     | Ubah isi laporan yang masih Menunggu                |
+| GET    | `api/distribusi.php`  | Riwayat penyaluran (`?stok=1` untuk stok tangki)    |
+| POST   | `api/distribusi.php`  | Catat penyaluran / isi stok (`{aksi: "isi_stok"}`)  |
+| PATCH  | `api/distribusi.php`  | Tandai jadwal menjadi Selesai (`{id}`)              |
+| PUT    | `api/distribusi.php`  | Ubah catatan penyaluran                             |
+| DELETE | `api/distribusi.php`  | Hapus catatan (stok dikembalikan bila Selesai)      |
+| POST   | `api/auth.php`        | Masuk/daftar/profil/ganti sandi (`{aksi: ...}`)     |
 
 Catatan jujur: tampilan web (HTML/CSS/JS) saat ini membaca/menulis data
 lewat localStorage agar versi GitHub Pages tetap berfungsi penuh. API PHP
@@ -134,8 +159,8 @@ uas-pbo/
 ├── css/
 │   └── style.css         # gaya desktop + responsif mobile (<=768px)
 ├── js/
-│   ├── data.js           # data contoh (seed), statistik, skor prioritas
-│   └── app.js            # routing hash, tampilan 9 layar, logika aplikasi
+│   ├── data.js           # seed, statistik, skor prioritas, estimasi, tren
+│   └── app.js            # routing hash, semua layar, grafik & peta SVG
 ├── api/                  # PHP vanilla (PDO MySQL) untuk Laragon
 │   ├── config.php        # koneksi database
 │   ├── auth.php          # masuk / daftar
@@ -148,11 +173,12 @@ uas-pbo/
 └── README.md
 ```
 
-## Layar (sesuai desain Figma)
+## Layar
 
-1. Masuk · 2. Daftar akun · 3. Laporan saya · 4. Buat laporan ·
-5. Detail laporan · 6. Dasbor petugas · 7. Verifikasi · 8. Distribusi ·
-9. Rekapitulasi — masing-masing versi web dan mobile responsif, plus
-dialog konfirmasi untuk setujui/tolak/reset data.
+Masuk (poster posko) · Daftar akun · Laporan saya · Buat laporan ·
+Ubah laporan · Detail laporan · Bantuan/FAQ · Profil · Dasbor petugas ·
+Verifikasi · Distribusi · Rekapitulasi — masing-masing versi web dan
+mobile responsif (tab bawah, daftar ledger), plus dialog konfirmasi
+untuk setujui/tolak/batalkan/reset data.
 
 Data pada aplikasi ini adalah **data simulasi** untuk keperluan tugas.

@@ -3,10 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Siaga Air — Portal Bantuan Air Bersih</title>
-  <meta name="description" content="Siaga Air: aplikasi pelaporan dan penyaluran bantuan air bersih untuk warga Desa Ban, Kubu, Karangasem, Bali.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230b3b5e' d='M16 2C16 2 5 14 5 21a11 11 0 0 0 22 0C27 14 16 2 16 2z'/%3E%3Cpath fill='%232f9be8' d='M16 9c0 0-6 6.6-6 10.5a6 6 0 0 0 12 0C22 15.6 16 9 16 9z'/%3E%3C/svg%3E">
+  <title>Siaga Air — Posko Bantuan Air Bersih Desa Ban</title>
+  <meta name="description" content="Siaga Air: buku catatan posko bantuan air bersih Desa Ban, Kubu, Karangasem, Bali. Warga melapor, petugas memverifikasi, tangki dijadwalkan, penyaluran tercatat.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c2b2e'/%3E%3Cpath d='M16 5c3.5 4.4 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.5-6.6 6-11z' fill='none' stroke='%23e9b44c' stroke-width='2'/%3E%3Cpath d='M6 27h20' stroke='%23f4efe3' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Terapkan tema tersimpan sebelum cat pertama supaya tidak berkedip.
+    try {
+      var tema = localStorage.getItem('siaga_air_tema');
+      if (tema === 'gelap' || tema === 'terang') {
+        document.documentElement.setAttribute('data-tema', tema);
+      }
+    } catch (e) { /* localStorage tidak tersedia */ }
+  </script>
 </head>
 <body>
   <!-- Seluruh tampilan dirender oleh js/app.js (SPA dengan routing hash) -->
@@ -15,6 +27,7 @@
   <!-- Dialog konfirmasi umum -->
   <div id="dialog-overlay" class="dialog-overlay" hidden>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-judul">
+      <p class="dialog-cap">Catatan posko</p>
       <h3 id="dialog-judul">Konfirmasi</h3>
       <p id="dialog-pesan"></p>
       <div class="dialog-aksi">
@@ -25,7 +38,7 @@
   </div>
 
   <!-- Notifikasi singkat -->
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="js/data.js"></script>
   <script src="js/app.js"></script>

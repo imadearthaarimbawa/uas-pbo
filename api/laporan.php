@@ -7,8 +7,10 @@
  *        ?wilayah=Desa%20Ban              filter wilayah
  *        ?email=warga@siagaair.id         laporan milik satu akun
  * GET    api/laporan.php?id=SA-026        detail + riwayat + distribusi
- * POST   api/laporan.php                  buat laporan baru (JSON)
+ * POST   api/laporan.php                  buat laporan baru (JSON, boleh ada foto dataURL)
  * PATCH  api/laporan.php                  ubah status / verifikasi (JSON: {id, status})
+ *        status Dibatalkan untuk pembatalan oleh warga
+ * PUT    api/laporan.php                  ubah isi laporan yang masih Menunggu (JSON: {id, ...})
  */
 
 require __DIR__ . '/config.php';
@@ -89,11 +91,11 @@ if ($metode === 'POST') {
         'INSERT INTO laporan
            (id, user_id, pelapor, email_pelapor, wilayah, dusun, alamat_wilayah,
             anggota_keluarga, keluarga, kebutuhan_liter, kondisi, deskripsi,
-            kontak, telepon, tanggal, status)
+            kontak, telepon, foto, tanggal, status)
          VALUES
            (:id, :user_id, :pelapor, :email_pelapor, :wilayah, :dusun, :alamat_wilayah,
             :anggota_keluarga, :keluarga, :kebutuhan_liter, :kondisi, :deskripsi,
-            :kontak, :telepon, CURDATE(), :status)'
+            :kontak, :telepon, :foto, CURDATE(), :status)'
     );
     $stmt->execute([
         ':id' => $idBaru,
@@ -110,24 +112,31 @@ if ($metode === 'POST') {
         ':deskripsi' => $b['deskripsi'],
         ':kontak' => $b['kontak'],
         ':telepon' => $b['telepon'],
+        ':foto' => $b['foto'] ?? null,
         ':status' => 'Menunggu',
     ]);
     tambahRiwayat($pdo, $idBaru, 'Laporan diterima', 'Pengajuan tercatat.');
+    tambahNotifikasi($pdo, 'petugas@siagaair.id', $idBaru, 'Laporan baru masuk',
+        $idBaru . ' dari ' . $b['dusun'] . ', ' . $b['wilayah'] . ' menunggu pemeriksaan.');
 
     kirimJson(201, ['id' => $idBaru, 'status' => 'Menunggu']);
 }
 
 if ($metode === 'PATCH') {
     $b = bacaBody();
-    $statusValid = ['Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak'];
+    $statusValid = ['Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak', 'Dibatalkan'];
     if (empty($b['id']) || empty($b['status']) || !in_array($b['status'], $statusValid, true)) {
         kirimJson(422, ['error' => 'Isi id dan status yang valid: ' . implode(', ', $statusValid) . '.']);
     }
 
-    $stmt = $pdo->prepare('SELECT id FROM laporan WHERE id = :id');
+    $stmt = $pdo->prepare('SELECT id, email_pelapor, status FROM laporan WHERE id = :id');
     $stmt->execute([':id' => $b['id']]);
-    if (!$stmt->fetch()) {
+    $laporanLama = $stmt->fetch();
+    if (!$laporanLama) {
         kirimJson(404, ['error' => 'Laporan tidak ditemukan.']);
+    }
+    if ($b['status'] === 'Dibatalkan' && $laporanLama['status'] !== 'Menunggu') {
+        kirimJson(422, ['error' => 'Hanya laporan Menunggu yang bisa dibatalkan.']);
     }
 
     // Penolakan wajib disertai alasan, sesuai desain.
@@ -141,11 +150,54 @@ if ($metode === 'PATCH') {
     if ($b['status'] === 'Disetujui') {
         tambahRiwayat($pdo, $b['id'], 'Laporan disetujui',
             'Data kebutuhan terverifikasi.');
+        tambahNotifikasi($pdo, $laporanLama['email_pelapor'], $b['id'],
+            'Laporan disetujui',
+            $b['id'] . ' lolos verifikasi dan masuk antrean penjadwalan tangki.');
     } elseif ($b['status'] === 'Ditolak') {
         tambahRiwayat($pdo, $b['id'], 'Laporan ditolak', $b['alasan']);
+        tambahNotifikasi($pdo, $laporanLama['email_pelapor'], $b['id'],
+            'Laporan ditolak',
+            $b['id'] . ' belum bisa disetujui. Alasan petugas: ' . $b['alasan']);
+    } elseif ($b['status'] === 'Dibatalkan') {
+        tambahRiwayat($pdo, $b['id'], 'Laporan dibatalkan', 'Dibatalkan oleh pelapor.');
     }
 
     kirimJson(200, ['id' => $b['id'], 'status' => $b['status']]);
+}
+
+if ($metode === 'PUT') {
+    $b = bacaBody();
+    if (empty($b['id'])) {
+        kirimJson(422, ['error' => 'Isi id laporan yang akan diubah.']);
+    }
+    $stmt = $pdo->prepare('SELECT status FROM laporan WHERE id = :id');
+    $stmt->execute([':id' => $b['id']]);
+    $laporanLama = $stmt->fetch();
+    if (!$laporanLama) {
+        kirimJson(404, ['error' => 'Laporan tidak ditemukan.']);
+    }
+    if ($laporanLama['status'] !== 'Menunggu') {
+        kirimJson(422, ['error' => 'Hanya laporan Menunggu yang bisa diubah.']);
+    }
+    $kolomBoleh = ['pelapor', 'wilayah', 'dusun', 'alamat_wilayah',
+        'anggota_keluarga', 'keluarga', 'kebutuhan_liter', 'kondisi',
+        'deskripsi', 'kontak', 'telepon', 'foto'];
+    $set = [];
+    $params = [':id' => $b['id']];
+    foreach ($kolomBoleh as $kolom) {
+        if (array_key_exists($kolom, $b)) {
+            $set[] = $kolom . ' = :' . $kolom;
+            $params[':' . $kolom] = $b[$kolom];
+        }
+    }
+    if (!$set) {
+        kirimJson(422, ['error' => 'Tidak ada kolom yang diubah.']);
+    }
+    $stmt = $pdo->prepare('UPDATE laporan SET ' . implode(', ', $set) . ' WHERE id = :id');
+    $stmt->execute($params);
+    tambahRiwayat($pdo, $b['id'], 'Laporan diperbarui',
+        'Pelapor memperbaiki data laporan sebelum verifikasi.');
+    kirimJson(200, ['id' => $b['id'], 'pesan' => 'Laporan diperbarui.']);
 }
 
 kirimJson(405, ['error' => 'Metode tidak didukung.']);

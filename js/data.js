@@ -22,7 +22,7 @@
     'Masih mengalir'
   ];
 
-  var STATUS = ['Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak'];
+  var STATUS = ['Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak', 'Dibatalkan'];
   var STATUS_PENYALURAN = ['Terjadwal', 'Selesai'];
 
   // Akun demo (password hanya untuk demo lokal/online, jangan dipakai di produksi).
@@ -153,7 +153,8 @@
         kontak: pelapor,
         telepon: milikDemo ? '081234567890' : '0812' + ('00000000' + (34560000 + i * 137)).slice(-8),
         tanggal: tanggal,
-        status: status
+        status: status,
+        foto: null
       });
 
       riwayat.push({
@@ -216,29 +217,53 @@
     });
     riwayat.forEach(function (r, i) { r.id = i + 1; });
 
+    var notifikasi = [
+      { id: 1, email: 'warga@siagaair.id', laporanId: 'SA-018', tanggal: '2026-12-07',
+        judul: 'Penyaluran selesai',
+        pesan: 'SA-018: 4.000 liter air bersih sudah disalurkan ke Dusun Temakung.',
+        dibaca: true },
+      { id: 2, email: 'warga@siagaair.id', laporanId: 'SA-024', tanggal: '2026-12-08',
+        judul: 'Laporan disetujui',
+        pesan: 'SA-024 lolos verifikasi dan masuk antrean penjadwalan tangki.',
+        dibaca: false },
+      { id: 3, email: 'warga@siagaair.id', laporanId: 'SA-026', tanggal: '2026-12-09',
+        judul: 'Penyaluran dijadwalkan',
+        pesan: 'SA-026: tangki 1.800 liter dijadwalkan datang 10 Des 2026. Siapkan jeriken di titik kumpul dusun.',
+        dibaca: false },
+      { id: 4, email: 'petugas@siagaair.id', laporanId: 'SA-027', tanggal: '2026-12-09',
+        judul: 'Laporan prioritas tinggi',
+        pesan: 'SA-027 dari Dusun Panek masuk dengan skor prioritas 8/12 dan air tidak tersedia.',
+        dibaca: false }
+    ];
+
     return {
       users: users,
       laporan: laporan,
       distribusi: distribusi,
       riwayat: riwayat,
+      notifikasi: notifikasi,
+      // Tangki posko: kapasitas 20.000 L; 6.500 L sudah tersalurkan pada seed.
+      stok: { kapasitas: 20000, sisa: 13500 },
       nomorBerikutnya: 28
     };
   }
 
   function hitungStatistik(db) {
     var s = {
-      total: db.laporan.length, menunggu: 0, disetujui: 0,
-      ditangani: 0, selesai: 0, ditolak: 0,
+      total: 0, menunggu: 0, disetujui: 0,
+      ditangani: 0, selesai: 0, ditolak: 0, dibatalkan: 0,
       airTercatat: 0, penyaluranSelesai: 0, keluargaPenerima: 0
     };
     var perId = {};
     db.laporan.forEach(function (l) {
       perId[l.id] = l;
+      if (l.status !== 'Dibatalkan') s.total++;
       if (l.status === 'Menunggu') s.menunggu++;
       else if (l.status === 'Disetujui') s.disetujui++;
       else if (l.status === 'Ditangani') s.ditangani++;
       else if (l.status === 'Selesai') s.selesai++;
       else if (l.status === 'Ditolak') s.ditolak++;
+      else if (l.status === 'Dibatalkan') s.dibatalkan++;
     });
     db.distribusi.forEach(function (d) {
       // Hanya penyaluran berstatus Selesai yang dihitung sebagai tersalurkan.
@@ -286,15 +311,42 @@
     };
   }
 
+  // Estimasi kebutuhan: anggota per keluarga x keluarga terdampak x
+  // liter per orang per hari, dibulatkan ke kelipatan 50 liter terdekat.
+  function estimasiKebutuhan(anggotaKeluarga, keluarga, literPerOrang) {
+    var hasil = (Number(anggotaKeluarga) || 0) * (Number(keluarga) || 0) *
+      (Number(literPerOrang) || 0);
+    return Math.max(0, Math.round(hasil / 50) * 50);
+  }
+
+  // Jumlah laporan masuk per hari untuk N hari terakhir sampai tanggalAcuan.
+  function trenLaporan(db, tanggalAcuan, jumlahHari) {
+    var hasil = [];
+    for (var i = jumlahHari - 1; i >= 0; i--) {
+      var tgl = tambahHari(tanggalAcuan, -i);
+      hasil.push({
+        tanggal: tgl,
+        jumlah: db.laporan.filter(function (l) {
+          return l.tanggal === tgl && l.status !== 'Dibatalkan';
+        }).length
+      });
+    }
+    return hasil;
+  }
+
   var api = {
     WILAYAH: WILAYAH,
     KONDISI_SUMBER_AIR: KONDISI_SUMBER_AIR,
     STATUS: STATUS,
     STATUS_PENYALURAN: STATUS_PENYALURAN,
     AKUN_DEMO: AKUN_DEMO,
+    DUSUN: DUSUN,
     buatSeed: buatSeed,
     hitungStatistik: hitungStatistik,
-    skorPrioritas: skorPrioritas
+    skorPrioritas: skorPrioritas,
+    estimasiKebutuhan: estimasiKebutuhan,
+    trenLaporan: trenLaporan,
+    tambahHari: tambahHari
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

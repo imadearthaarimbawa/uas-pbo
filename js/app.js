@@ -1,34 +1,44 @@
 /*
  * Siaga Air — aplikasi SPA vanilla (tanpa framework).
- * Routing memakai hash (#/masuk, #/laporan-saya, dst) supaya bisa
- * di-hosting di GitHub Pages. Data tersimpan di localStorage browser.
- * Label, placeholder, dan subtitle mengikuti desain Figma (UAS PBO).
+ * Konsep: buku catatan posko bantuan air Desa Ban, Karangasem.
+ * Routing hash (#/masuk, #/laporan-saya, ...) agar jalan di GitHub Pages.
+ * Data tersimpan di localStorage (kunci siaga_air_db_v3).
  */
 (function () {
   'use strict';
 
-  // Versi kunci dinaikkan agar seed lama terganti seed sesuai desain.
-  var KUNCI_DB = 'siaga_air_db_v2';
+  var KUNCI_DB = 'siaga_air_db_v3';
   var KUNCI_SESI = 'siaga_air_sesi_v1';
+  var KUNCI_TEMA = 'siaga_air_tema';
   var app = document.getElementById('app');
 
-  /* ---------------- Penyimpanan (localStorage) ---------------- */
+  /* ---------------- Penyimpanan ---------------- */
 
   function muatDb() {
     try {
       var mentah = localStorage.getItem(KUNCI_DB);
       if (mentah) {
         var db = JSON.parse(mentah);
-        if (db && db.users && db.laporan && db.distribusi && db.riwayat) return db;
+        if (db && db.users && db.laporan && db.distribusi && db.riwayat) {
+          if (!db.notifikasi) db.notifikasi = [];
+          if (!db.stok) db.stok = { kapasitas: 20000, sisa: 13500 };
+          return db;
+        }
       }
-    } catch (e) { /* data rusak -> buat ulang dari seed */ }
+    } catch (e) { /* data rusak -> seed ulang */ }
     var seed = window.SIAGA.buatSeed();
     simpanDb(seed);
     return seed;
   }
 
   function simpanDb(db) {
-    localStorage.setItem(KUNCI_DB, JSON.stringify(db));
+    try {
+      localStorage.setItem(KUNCI_DB, JSON.stringify(db));
+      return true;
+    } catch (e) {
+      toast('Penyimpanan browser penuh. Hapus foto laporan atau reset data demo.');
+      return false;
+    }
   }
 
   var db = muatDb();
@@ -44,7 +54,19 @@
     return null;
   }
 
-  /* ---------------- Pembantu tampilan ---------------- */
+  /* ---------------- Tema ---------------- */
+
+  function temaAktif() {
+    return document.documentElement.getAttribute('data-tema') === 'gelap'
+      ? 'gelap' : 'terang';
+  }
+
+  function aturTema(tema) {
+    document.documentElement.setAttribute('data-tema', tema);
+    try { localStorage.setItem(KUNCI_TEMA, tema); } catch (e) { /* abaikan */ }
+  }
+
+  /* ---------------- Pembantu ---------------- */
 
   function esc(teks) {
     return String(teks == null ? '' : teks)
@@ -56,25 +78,23 @@
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var NAMA_BULAN_SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  var NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
   function fmtTanggal(iso) {
     if (!iso) return '-';
     var p = iso.split('-');
     return Number(p[2]) + ' ' + NAMA_BULAN[Number(p[1]) - 1] + ' ' + p[0];
   }
-
   function fmtTanggalSingkat(iso) {
     if (!iso) return '-';
     var p = iso.split('-');
     return Number(p[2]) + ' ' + NAMA_BULAN_SINGKAT[Number(p[1]) - 1] + ' ' + p[0];
   }
-
   function fmtTanggalPendek(iso) {
     if (!iso) return '-';
     var p = iso.split('-');
     return Number(p[2]) + ' ' + NAMA_BULAN_SINGKAT[Number(p[1]) - 1];
   }
-
   function fmtAngka(n) { return Number(n || 0).toLocaleString('id-ID'); }
 
   function hariIni() {
@@ -84,60 +104,10 @@
     return d.getFullYear() + '-' + mm + '-' + dd;
   }
 
-  function badgeStatus(status) {
-    return '<span class="badge badge-' + status.toLowerCase() + '">' + esc(status) + '</span>';
-  }
-
-  function logoSvg(ukuran) {
-    return '<svg width="' + ukuran + '" height="' + ukuran + '" viewBox="0 0 32 32" aria-hidden="true">' +
-      '<path fill="#ffffff" d="M16 2C16 2 5 14 5 21a11 11 0 0 0 22 0C27 14 16 2 16 2z"/>' +
-      '<path fill="#2f9be8" d="M16 9c0 0-6 6.6-6 10.5a6 6 0 0 0 12 0C22 15.6 16 9 16 9z"/></svg>';
-  }
-
-  function logo() {
-    return '<span class="logo">' + logoSvg(30) +
-      '<span class="logo-teks">Siaga<span>Air</span></span></span>';
-  }
-
-  var toastTimer = null;
-  function toast(pesan) {
-    var el = document.getElementById('toast');
-    el.textContent = pesan;
-    el.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.hidden = true; }, 3400);
-  }
-
-  // Dialog konfirmasi (OK + Batal) atau dialog info (satu tombol).
-  function dialog(judul, pesan, teksOk, satuTombol) {
-    return new Promise(function (resolve) {
-      var overlay = document.getElementById('dialog-overlay');
-      document.getElementById('dialog-judul').textContent = judul;
-      document.getElementById('dialog-pesan').textContent = pesan;
-      var btnOk = document.getElementById('dialog-ok');
-      var btnBatal = document.getElementById('dialog-batal');
-      btnOk.textContent = teksOk || 'Ya, lanjutkan';
-      btnBatal.style.display = satuTombol ? 'none' : '';
-      overlay.hidden = false;
-      function selesai(hasil) {
-        overlay.hidden = true;
-        btnOk.onclick = null;
-        btnBatal.onclick = null;
-        overlay.onclick = null;
-        resolve(hasil);
-      }
-      btnOk.onclick = function () { selesai(true); };
-      btnBatal.onclick = function () { selesai(false); };
-      overlay.onclick = function (e) { if (e.target === overlay) selesai(false); };
-    });
-  }
-
-  function konfirmasi(judul, pesan, teksOk) {
-    return dialog(judul, pesan, teksOk, false);
-  }
-
-  function infoDialog(judul, pesan) {
-    return dialog(judul, pesan, 'Mengerti', true);
+  function tanggalTopbar() {
+    var d = new Date();
+    return NAMA_HARI[d.getDay()] + ', ' + d.getDate() + ' ' +
+      NAMA_BULAN[d.getMonth()] + ' ' + d.getFullYear();
   }
 
   function cariLaporan(id) {
@@ -159,11 +129,33 @@
   }
 
   function tambahRiwayat(laporanId, judul, keterangan) {
-    var idBaru = db.riwayat.reduce(function (maks, r) { return Math.max(maks, r.id); }, 0) + 1;
+    var idBaru = db.riwayat.reduce(function (maks, r) {
+      return Math.max(maks, r.id);
+    }, 0) + 1;
     db.riwayat.push({
       id: idBaru, laporanId: laporanId, tanggal: hariIni(),
       judul: judul, keterangan: keterangan
     });
+  }
+
+  function tambahNotifikasi(email, laporanId, judul, pesan) {
+    if (!email) return;
+    var idBaru = db.notifikasi.reduce(function (maks, n) {
+      return Math.max(maks, n.id);
+    }, 0) + 1;
+    db.notifikasi.push({
+      id: idBaru, email: email, laporanId: laporanId, tanggal: hariIni(),
+      judul: judul, pesan: pesan, dibaca: false
+    });
+  }
+
+  function notifikasiPengguna(user) {
+    return db.notifikasi
+      .filter(function (n) { return n.email === user.email; })
+      .sort(function (a, b) {
+        if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
+        return b.id - a.id;
+      });
   }
 
   function urutTerbaru(daftar) {
@@ -173,8 +165,8 @@
     });
   }
 
-  // Tanggal acuan lama-menunggu: tanggal laporan terbaru di data,
-  // supaya skor seed tetap persis desain (SA-027 baru diterima = 0 poin).
+  // Tanggal acuan lama-menunggu = laporan terbaru di data, supaya skor
+  // seed tetap persis (SA-027 baru diterima 9 Des = 0 poin lama menunggu).
   function tanggalAcuanSkor() {
     var maks = null;
     db.laporan.forEach(function (l) {
@@ -187,45 +179,231 @@
     return window.SIAGA.skorPrioritas(laporan, tanggalAcuanSkor());
   }
 
-  /* ---------------- Kerangka (sidebar / header mobile) ---------------- */
+  function badgeStatus(status) {
+    return '<span class="badge badge-' + status.toLowerCase() + '">' +
+      esc(status) + '</span>';
+  }
+
+  /* ---------------- Ikon SVG garis custom ---------------- */
+
+  var IKON = {
+    tetes: '<path d="M12 3.5c2.8 3.6 5 6.4 5 9.3a5 5 0 1 1-10 0c0-2.9 2.2-5.7 5-9.3z"/><path d="M9.5 13.5a2.6 2.6 0 0 0 2 3"/>',
+    buku: '<path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 17a1 1 0 0 1 1-1h13"/><path d="M9 8h6"/>',
+    tambah: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/>',
+    dasbor: '<path d="M4 20V9M10 20V4M16 20v-8M21 20H3"/>',
+    periksa: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="m9.5 14 2 2 3.5-4"/>',
+    tangki: '<path d="M3 15h13l5 4v2H6l-3-2z"/><path d="M7 15V9h9v6"/><circle cx="8" cy="19" r="1.8"/><circle cx="17" cy="19" r="1.8"/><path d="M11 9V6h3"/>',
+    rekap: '<path d="M5 20V6M5 20h15"/><rect x="8" y="13" width="3" height="7"/><rect x="13" y="9" width="3" height="11"/><rect x="18" y="5" width="3" height="15"/>',
+    tanya: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4V14"/><path d="M12 17.2h.01"/>',
+    orang: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.4 4-5 7-5s5.6 1.6 7 5"/>',
+    lonceng: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.6 3H4.4z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
+    cari: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/>',
+    matahari: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/>',
+    bulan: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    mata: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    pin: '<path d="M12 21s-6.5-5.4-6.5-10.4A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.6C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/>',
+    cetak: '<path d="M7 8V3.5h10V8"/><rect x="4" y="8" width="16" height="8"/><path d="M7 13h10v7.5H7z"/>',
+    telepon: '<path d="M5 4h4l1.5 4.5L8 10.5a12 12 0 0 0 5.5 5.5l2-2.5L20 15v4a1.8 1.8 0 0 1-2 2A16.5 16.5 0 0 1 3 6a1.8 1.8 0 0 1 2-2z"/>',
+    keluar: '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h11"/>',
+    kamera: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
+    hitung: '<rect x="5" y="3" width="14" height="18"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/>',
+    panah: '<path d="M5 12h14M14 6l6 6-6 6"/>',
+    kembali: '<path d="M19 12H5M10 6l-6 6 6 6"/>',
+    unduh: '<path d="M12 4v11M7 11l5 5 5-5M4.5 20h15"/>',
+    kalender: '<rect x="4" y="5.5" width="16" height="15"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'
+  };
+
+  function ikon(nama, kelas) {
+    return '<svg class="ikon' + (kelas ? ' ' + kelas : '') +
+      '" viewBox="0 0 24 24" aria-hidden="true">' + (IKON[nama] || '') + '</svg>';
+  }
+
+  // Garis kontur terasering subak: kurva bertumpuk tidak beraturan.
+  function konturSvg(kelas) {
+    var garis = '';
+    var dasar = [
+      'M-20 150 C 120 118, 220 168, 360 140 S 620 108, 780 146',
+      'M-20 128 C 130 96, 240 146, 380 118 S 630 88, 780 124',
+      'M-20 106 C 140 76, 260 124, 400 98 S 640 70, 780 102',
+      'M-20 86 C 150 58, 280 104, 420 80 S 650 54, 780 82',
+      'M-20 67 C 160 42, 300 86, 440 64 S 660 40, 780 63',
+      'M-20 49 C 170 27, 320 68, 460 49 S 670 28, 780 46',
+      'M-20 33 C 180 14, 340 52, 480 36 S 680 18, 780 31',
+      'M-20 19 C 190 3, 360 38, 500 24 S 690 8, 780 18'
+    ];
+    dasar.forEach(function (d, i) {
+      garis += '<path d="' + d + '" fill="none" stroke="currentColor" ' +
+        'stroke-width="' + (i % 3 === 0 ? 2 : 1.2) + '"/>';
+    });
+    return '<svg class="' + kelas + '" viewBox="0 0 760 170" ' +
+      'preserveAspectRatio="none" aria-hidden="true">' + garis + '</svg>';
+  }
+
+  function logo() {
+    return '<span class="logo">' +
+      '<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">' +
+      '<rect width="32" height="32" fill="none" stroke="#e9b44c" stroke-width="1.6"/>' +
+      '<path d="M16 5c3.5 4.4 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.5-6.6 6-11z" ' +
+      'fill="none" stroke="#f4efe3" stroke-width="1.8"/>' +
+      '<path d="M6 27h20" stroke="#e9b44c" stroke-width="1.8"/></svg>' +
+      '<span class="logo-teks">Siaga Air<small>Posko Desa Ban</small></span></span>';
+  }
+
+  /* ---------------- Toast & dialog ---------------- */
+
+  var toastTimer = null;
+  function toast(pesan) {
+    var el = document.getElementById('toast');
+    el.textContent = pesan;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3600);
+  }
+
+  function dialog(judul, pesan, teksOk, satuTombol) {
+    return new Promise(function (resolve) {
+      var overlay = document.getElementById('dialog-overlay');
+      document.getElementById('dialog-judul').textContent = judul;
+      document.getElementById('dialog-pesan').textContent = pesan;
+      var btnOk = document.getElementById('dialog-ok');
+      var btnBatal = document.getElementById('dialog-batal');
+      btnOk.textContent = teksOk || 'Ya, lanjutkan';
+      btnBatal.style.display = satuTombol ? 'none' : '';
+      overlay.hidden = false;
+      btnOk.focus();
+      function selesai(hasil) {
+        overlay.hidden = true;
+        btnOk.onclick = null;
+        btnBatal.onclick = null;
+        overlay.onclick = null;
+        resolve(hasil);
+      }
+      btnOk.onclick = function () { selesai(true); };
+      btnBatal.onclick = function () { selesai(false); };
+      overlay.onclick = function (e) { if (e.target === overlay) selesai(false); };
+    });
+  }
+
+  function konfirmasi(judul, pesan, teksOk) {
+    return dialog(judul, pesan, teksOk, false);
+  }
+  function infoDialog(judul, pesan) {
+    return dialog(judul, pesan, 'Mengerti', true);
+  }
+
+  /* ---------------- Keadaan tampilan ---------------- */
+
+  var panelNotifTerbuka = false;
+  var saringLaporanSaya = { kata: '', status: 'semua', urut: 'terbaru' };
+  var saringVerifikasi = 'semua';
+  var dusunDasbor = null;
+  var editDistribusiId = null;
+  var rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
+  var fotoSementara = null; // dataURL foto pada form buat/edit laporan
 
   var MENU = {
     warga: [
-      { rute: '#/laporan-saya', label: 'Laporan saya', kunci: 'laporan-saya' },
-      { rute: '#/buat-laporan', label: '+ Buat laporan', kunci: 'buat-laporan' }
+      { rute: '#/laporan-saya', label: 'Laporan saya', kunci: 'laporan-saya', ikon: 'buku' },
+      { rute: '#/buat-laporan', label: 'Buat laporan', kunci: 'buat-laporan', ikon: 'tambah' },
+      { rute: '#/bantuan', label: 'Bantuan', kunci: 'bantuan', ikon: 'tanya' },
+      { rute: '#/profil', label: 'Profil', kunci: 'profil', ikon: 'orang' }
     ],
     petugas: [
-      { rute: '#/dasbor', label: 'Dasbor', kunci: 'dasbor' },
-      { rute: '#/verifikasi', label: 'Verifikasi', kunci: 'verifikasi' },
-      { rute: '#/distribusi', label: 'Distribusi', kunci: 'distribusi' },
-      { rute: '#/rekapitulasi', label: 'Rekapitulasi', kunci: 'rekapitulasi' }
+      { rute: '#/dasbor', label: 'Dasbor', kunci: 'dasbor', ikon: 'dasbor' },
+      { rute: '#/verifikasi', label: 'Verifikasi', kunci: 'verifikasi', ikon: 'periksa' },
+      { rute: '#/distribusi', label: 'Distribusi', kunci: 'distribusi', ikon: 'tangki' },
+      { rute: '#/rekapitulasi', label: 'Rekap', kunci: 'rekapitulasi', ikon: 'rekap' },
+      { rute: '#/bantuan', label: 'Bantuan', kunci: 'bantuan', ikon: 'tanya' },
+      { rute: '#/profil', label: 'Profil', kunci: 'profil', ikon: 'orang' }
     ]
   };
 
   function kerangka(user, menuAktif, isiHtml) {
-    var menuHtml = MENU[user.peran].map(function (m) {
-      return '<a href="' + m.rute + '"' + (m.kunci === menuAktif ? ' class="aktif"' : '') + '>' +
-        esc(m.label) + '</a>';
+    var menunggu = db.laporan.filter(function (l) {
+      return l.status === 'Menunggu';
+    }).length;
+    var menuHtml = MENU[user.peran].map(function (m, i) {
+      var lencana = (m.kunci === 'verifikasi' && menunggu)
+        ? '<span class="lencana-jumlah">' + menunggu + '</span>' : '';
+      return '<a href="' + m.rute + '"' +
+        (m.kunci === menuAktif ? ' class="aktif" aria-current="page"' : '') + '>' +
+        '<span class="no-menu">0' + (i + 1) + '</span>' + ikon(m.ikon) +
+        '<span>' + esc(m.label) + '</span>' + lencana + '</a>';
     }).join('');
+
+    var notif = notifikasiPengguna(user);
+    var belumDibaca = notif.filter(function (n) { return !n.dibaca; }).length;
+    var panelNotif = '';
+    if (panelNotifTerbuka) {
+      var daftarNotif = notif.length
+        ? notif.map(function (n) {
+            return '<a class="item-notif' + (n.dibaca ? '' : ' belum') +
+              '" href="#/detail/' + esc(n.laporanId) + '" data-aksi="buka-notif" data-id="' + n.id + '">' +
+              '<span class="judul-notif">' + esc(n.judul) +
+              '<time>' + fmtTanggalPendek(n.tanggal) + '</time></span>' +
+              '<span class="pesan-notif">' + esc(n.pesan) + '</span></a>';
+          }).join('')
+        : '<div class="kosong"><span class="judul-kosong">Sepi di posko</span>' +
+          'Belum ada kabar baru. Perubahan status laporanmu akan muncul di sini.</div>';
+      panelNotif = '<div class="panel-notif" role="region" aria-label="Notifikasi">' +
+        '<div class="kepala-notif"><b>Kabar posko</b>' +
+        (belumDibaca
+          ? '<button type="button" data-aksi="tandai-semua-dibaca">Tandai semua dibaca</button>'
+          : '') +
+        '</div><div class="daftar-notif">' + daftarNotif + '</div></div>';
+    }
+
+    var gelap = temaAktif() === 'gelap';
 
     return '<div class="kerangka">' +
       '<aside class="sidebar">' +
         '<div class="baris-atas">' + logo() +
-          '<span class="chip chip-peran">' + (user.peran === 'petugas' ? 'PETUGAS' : 'WARGA') + '</span>' +
-          '<button type="button" class="btn-keluar hanya-mobile" data-aksi="keluar">Keluar</button>' +
+          '<button type="button" class="btn-keluar hanya-mobile" data-aksi="keluar">' +
+            ikon('keluar') + 'Keluar</button>' +
         '</div>' +
-        '<div class="label-ruang">' + (user.peran === 'petugas' ? 'RUANG PETUGAS' : 'RUANG WARGA') + '</div>' +
-        '<nav class="menu">' + menuHtml + '</nav>' +
+        '<div class="label-ruang">' +
+          (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga') + '</div>' +
+        '<nav class="menu" aria-label="Menu utama">' + menuHtml + '</nav>' +
         '<div class="kaki">' +
-          '<div class="kartu-lokasi">' +
-            '<div class="nama">' + esc(user.nama) + '</div>' +
-            '<div class="lokasi">Desa Ban, Kubu, Karangasem, Bali</div>' +
-          '</div>' +
-          '<button type="button" class="btn-keluar" data-aksi="keluar">Keluar</button>' +
+          '<div class="cap-lokasi"><b>Posko siaga air</b><br>' +
+            '<span class="nama">' + esc(user.nama) + '</span><br>' +
+            'Desa Ban, Kubu,<br>Karangasem, Bali</div>' +
+          '<button type="button" class="btn-keluar" data-aksi="keluar">' +
+            ikon('keluar') + 'Keluar</button>' +
           '<button type="button" class="btn-reset" data-aksi="reset-data">Reset data demo</button>' +
         '</div>' +
+        konturSvg('kontur-side') +
       '</aside>' +
-      '<main class="konten">' + isiHtml + '</main>' +
+      '<div class="kolom-utama">' +
+        '<header class="topbar">' +
+          '<div class="tanggal-topbar"><b>' + esc(tanggalTopbar()) + '</b><br>' +
+            'Buku catatan posko &middot; musim kemarau</div>' +
+          '<div class="pencarian">' +
+            '<span class="ikon-cari">' + ikon('cari') + '</span>' +
+            '<input id="cari-global" type="search" autocomplete="off" ' +
+              'placeholder="Cari ID laporan, nama, dusun..." ' +
+              'aria-label="Pencarian global laporan">' +
+            '<kbd>/</kbd>' +
+            '<div id="hasil-cari"></div>' +
+          '</div>' +
+          '<button type="button" class="tombol-ikon" data-aksi="ganti-tema" ' +
+            'aria-label="Ganti mode ' + (gelap ? 'terang' : 'gelap') + '" ' +
+            'title="Mode ' + (gelap ? 'terang' : 'gelap') + '">' +
+            ikon(gelap ? 'matahari' : 'bulan') + '</button>' +
+          '<button type="button" class="tombol-ikon" data-aksi="panel-notif" ' +
+            'aria-label="Notifikasi' + (belumDibaca ? ', ' + belumDibaca + ' belum dibaca' : '') + '">' +
+            ikon('lonceng') +
+            (belumDibaca ? '<span class="titik-notif">' + belumDibaca + '</span>' : '') +
+          '</button>' +
+          panelNotif +
+        '</header>' +
+        '<main class="konten">' +
+          '<div class="kepala-cetak"><div class="nama-posko">Siaga Air</div>' +
+          '<div class="ket-cetak">Posko bantuan air bersih &middot; Desa Ban, Kubu, ' +
+          'Karangasem, Bali &middot; dicetak ' + esc(tanggalTopbar()) + '</div></div>' +
+          isiHtml +
+        '</main>' +
+      '</div>' +
     '</div>';
   }
 
@@ -237,27 +415,96 @@
       '</div>' + (aksiHtml || '') + '</div>';
   }
 
-  /* ---------------- Layar Masuk & Daftar ---------------- */
+  /* Pencarian global: warga hanya laporan miliknya, petugas semua. */
+  function cariGlobal(user, kata) {
+    var k = kata.trim().toLowerCase();
+    if (k.length < 2) return [];
+    return db.laporan.filter(function (l) {
+      if (user.peran === 'warga' && l.emailPelapor !== user.email) return false;
+      var teks = (l.id + ' ' + l.pelapor + ' ' + l.wilayah + ' ' + l.dusun +
+        ' ' + l.status).toLowerCase();
+      return teks.indexOf(k) !== -1;
+    }).sort(function (a, b) {
+      var aId = a.id.toLowerCase().indexOf(k) === 0 ? 0 : 1;
+      var bId = b.id.toLowerCase().indexOf(k) === 0 ? 0 : 1;
+      if (aId !== bId) return aId - bId;
+      return a.tanggal < b.tanggal ? 1 : -1;
+    }).slice(0, 8);
+  }
 
-  function heroAuth() {
-    return '<section class="auth-hero">' + logo() +
-      '<div class="isi">' +
-        '<span class="chip chip-outline">PORTAL BANTUAN AIR BERSIH</span>' +
-        '<h1>Bantuan air bersih, lebih terkoordinasi.</h1>' +
-        '<p class="pendukung">Laporkan kebutuhan air bersih saat kekeringan dan ikuti ' +
-        'penanganannya, dari verifikasi hingga penyaluran.</p>' +
-        '<div class="chip-baris">' +
-          '<span class="chip chip-outline">Lapor</span>' +
-          '<span class="chip chip-outline">Verifikasi</span>' +
-          '<span class="chip chip-outline">Distribusi</span>' +
-        '</div>' +
+  function tampilHasilCari(user, kata) {
+    var wadah = document.getElementById('hasil-cari');
+    if (!wadah) return;
+    if (!kata || kata.trim().length < 2) { wadah.innerHTML = ''; return; }
+    var hasil = cariGlobal(user, kata);
+    if (!hasil.length) {
+      wadah.innerHTML = '<div class="hasil-cari"><div class="kosong-cari">' +
+        'Tidak ketemu di buku catatan. Coba ID seperti SA-026 atau nama dusun.</div></div>';
+      return;
+    }
+    wadah.innerHTML = '<div class="hasil-cari">' +
+      '<div class="judul-hasil">' + hasil.length + ' catatan ditemukan</div>' +
+      hasil.map(function (l) {
+        return '<a href="#/detail/' + esc(l.id) + '">' +
+          '<span class="id-hasil">' + esc(l.id) + '</span>' +
+          '<span class="ket-hasil">' + esc(l.pelapor) + ' &middot; ' + esc(l.dusun) +
+          ', ' + esc(l.wilayah) + ' &middot; ' + fmtAngka(l.kebutuhanLiter) + ' L</span>' +
+          badgeStatus(l.status) + '</a>';
+      }).join('') + '</div>';
+  }
+
+  /* ---------------- Poster Masuk / Daftar ---------------- */
+
+  function posterAuth() {
+    var s = window.SIAGA.hitungStatistik(db);
+    var terakhir = db.distribusi
+      .filter(function (d) { return d.status === 'Selesai'; })
+      .sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; });
+    var terjadwal = db.distribusi.filter(function (d) { return d.status === 'Terjadwal'; });
+    var butirTicker = terjadwal.map(function (d) {
+      var l = cariLaporan(d.laporanId);
+      return '<span><b>Jadwal tangki</b> ' + esc(d.laporanId) + ' &middot; ' +
+        esc(l ? l.dusun : '') + ' &middot; ' + fmtAngka(d.volumeLiter) + ' L &middot; ' +
+        fmtTanggalSingkat(d.tanggal) + '</span>';
+    }).concat(terakhir.map(function (d) {
+      var l = cariLaporan(d.laporanId);
+      return '<span><b>Sudah disalurkan</b> ' + esc(d.laporanId) + ' &middot; ' +
+        esc(l ? l.dusun : '') + ' &middot; ' + fmtAngka(d.volumeLiter) + ' L &middot; ' +
+        fmtTanggalSingkat(d.tanggal) + '</span>';
+    })).concat([
+      '<span><b>Posko buka</b> setiap hari 07.00&ndash;17.00 WITA di balai desa</span>',
+      '<span><b>Siapkan jeriken</b> bersih di titik kumpul dusun saat tangki datang</span>'
+    ]).join('');
+
+    return '<section class="auth-poster">' +
+      '<div class="atas">' + logo() +
+        '<div class="cap-posko">Desa Ban &middot; Kubu<br><b>Karangasem, Bali</b><br>' +
+        'Musim kemarau 2026</div></div>' +
+      '<div class="poster-judul">' +
+        '<div class="kicker">Posko bantuan air bersih</div>' +
+        '<h1>Siaga<span class="garis-bawah">Air</span></h1>' +
       '</div>' +
-      '<div class="kaki">Sistem Informasi dan Aksi Gerak Air Bersih</div>' +
+      '<p class="poster-sub">Sumur mulai kering bukan berarti warga jalan sendiri. ' +
+        '<b>Laporkan kebutuhan dusunmu</b>, petugas memeriksa, tangki dijadwalkan, ' +
+        'dan setiap liter yang turun tercatat di buku posko ini.</p>' +
+      '<div class="ledger-poster">' +
+        '<div class="sel"><div class="nilai">' + fmtAngka(s.total) + '</div>' +
+          '<div class="label">Laporan tercatat</div></div>' +
+        '<div class="sel"><div class="nilai">' + fmtAngka(s.menunggu) + '</div>' +
+          '<div class="label">Menunggu diperiksa</div></div>' +
+        '<div class="sel"><div class="nilai">' + fmtAngka(s.airTercatat) +
+          ' <small>liter</small></div><div class="label">Sudah disalurkan</div></div>' +
+        '<div class="sel"><div class="nilai">' + fmtAngka(s.keluargaPenerima) + '</div>' +
+          '<div class="label">Keluarga menerima</div></div>' +
+      '</div>' +
+      '<div class="ticker" aria-hidden="true"><div class="ticker-isi">' +
+        butirTicker + butirTicker + '</div></div>' +
+      konturSvg('kontur') +
     '</section>';
   }
 
   function hintDemo() {
-    return '<div class="demo-hint"><b>Akun demo</b> (klik untuk mengisi otomatis):<br>' +
+    return '<div class="demo-hint"><div class="judul-demo">Akun contoh untuk mencoba</div>' +
       'Warga: <code>warga@siagaair.id</code> / <code>warga123</code><br>' +
       'Petugas: <code>petugas@siagaair.id</code> / <code>petugas123</code>' +
       '<div class="demo-tombol">' +
@@ -273,16 +520,16 @@
         '<input id="' + id + '" name="' + id + '" type="password" autocomplete="' +
           autocomplete + '" placeholder="' + placeholder + '" required>' +
         '<button type="button" class="btn-mata" data-aksi="lihat-sandi" data-target="' + id +
-          '" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi">&#128065;</button>' +
+          '" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi">' +
+          ikon('mata') + '</button>' +
       '</div></div>';
   }
 
   function tampilanMasuk() {
-    app.innerHTML = '<div class="auth">' + heroAuth() +
+    app.innerHTML = '<div class="auth">' + posterAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
-        '<div class="overline">AKSES AKUN</div>' +
-        '<h2>Masuk ke Siaga Air</h2>' +
-        '<p class="sub">Akses laporan kebutuhan air bersih dan pantau status penanganannya.</p>' +
+        '<div class="formulir-cap"><h2>Masuk</h2><span class="no">Formulir A-01</span></div>' +
+        '<p class="sub">Masuk untuk melapor dan memantau penanganan kebutuhan air di dusunmu.</p>' +
         '<div class="galat" id="galat"></div>' +
         '<form id="form-masuk" novalidate>' +
           '<div class="field"><label for="email">Email</label>' +
@@ -292,36 +539,19 @@
             '<a href="#" data-aksi="isi-demo" data-peran="petugas">Masuk sebagai petugas</a>' +
             '<a href="#" data-aksi="lupa-sandi">Lupa kata sandi?</a>' +
           '</div>' +
-          '<button type="submit" class="btn btn-primer">Masuk &rarr;</button>' +
+          '<button type="submit" class="btn btn-primer btn-utama">Masuk ke posko ' +
+            ikon('panah') + '</button>' +
         '</form>' +
         '<p class="alih">Belum punya akun warga? <a href="#/daftar">Daftar di sini</a></p>' +
         hintDemo() +
       '</div></section></div>';
-
-    document.getElementById('form-masuk').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var email = document.getElementById('email').value.trim().toLowerCase();
-      var password = document.getElementById('password').value;
-      var galat = document.getElementById('galat');
-      var user = null;
-      db.users.forEach(function (u) { if (u.email === email) user = u; });
-      if (!user || user.password !== password) {
-        galat.textContent = 'Email atau kata sandi salah. Coba akun demo di bawah ini.';
-        galat.classList.add('tampil');
-        return;
-      }
-      localStorage.setItem(KUNCI_SESI, user.email);
-      toast('Selamat datang, ' + user.nama + '.');
-      location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
-    });
   }
 
   function tampilanDaftar() {
-    app.innerHTML = '<div class="auth">' + heroAuth() +
+    app.innerHTML = '<div class="auth">' + posterAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
-        '<div class="overline">REGISTRASI WARGA</div>' +
-        '<h2>Daftar akun warga</h2>' +
-        '<p class="sub">Buat akun untuk melapor dan memantau status bantuan air bersih.</p>' +
+        '<div class="formulir-cap"><h2>Daftar warga</h2><span class="no">Formulir A-02</span></div>' +
+        '<p class="sub">Buat akun supaya laporanmu tercatat atas namamu dan kabar penanganannya sampai ke kamu.</p>' +
         '<div class="galat" id="galat"></div>' +
         '<form id="form-daftar" novalidate>' +
           '<div class="field"><label for="nama">Nama lengkap</label>' +
@@ -332,207 +562,344 @@
             '<input id="telepon" name="telepon" type="tel" autocomplete="tel" placeholder="Contoh: 08xxxxxxxxxx" required></div>' +
           fieldKataSandi('password', 'Kata sandi', 'Buat kata sandi', 'new-password') +
           fieldKataSandi('konfirmasi', 'Konfirmasi kata sandi', 'Ulangi kata sandi', 'new-password') +
-          '<button type="submit" class="btn btn-primer">Buat akun &rarr;</button>' +
+          '<button type="submit" class="btn btn-primer btn-utama">Buat akun ' +
+            ikon('panah') + '</button>' +
         '</form>' +
         '<p class="alih">Sudah punya akun? <a href="#/masuk">Masuk</a></p>' +
       '</div></section></div>';
-
-    document.getElementById('form-daftar').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var nama = document.getElementById('nama').value.trim();
-      var email = document.getElementById('email').value.trim().toLowerCase();
-      var telepon = document.getElementById('telepon').value.trim();
-      var password = document.getElementById('password').value;
-      var konfirmasi = document.getElementById('konfirmasi').value;
-      var galat = document.getElementById('galat');
-      function gagal(pesan) { galat.textContent = pesan; galat.classList.add('tampil'); }
-
-      if (!nama || !email || !telepon) return gagal('Nama, email, dan nomor telepon wajib diisi.');
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return gagal('Format email tidak valid.');
-      if (password.length < 6) return gagal('Kata sandi minimal 6 karakter.');
-      if (password !== konfirmasi) return gagal('Konfirmasi kata sandi tidak sama.');
-      if (db.users.some(function (u) { return u.email === email; })) {
-        return gagal('Email sudah terdaftar. Silakan masuk.');
-      }
-
-      var idBaru = db.users.reduce(function (maks, u) { return Math.max(maks, u.id); }, 0) + 1;
-      db.users.push({
-        id: idBaru, nama: nama, email: email, password: password,
-        peran: 'warga', telepon: telepon, wilayah: 'Desa Ban'
-      });
-      simpanDb(db);
-      localStorage.setItem(KUNCI_SESI, email);
-      toast('Akun berhasil dibuat. Selamat datang, ' + nama + '.');
-      location.hash = '#/laporan-saya';
-    });
   }
 
-  /* ---------------- Komponen tabel laporan ---------------- */
+  /* ---------------- Komponen daftar laporan ---------------- */
 
-  function tabelLaporan(daftar, tampilWilayah) {
+  function kosongHtml(judul, pesan, aksiHtml) {
+    return '<div class="kosong">' +
+      '<svg class="ikon" style="width:38px;height:38px" viewBox="0 0 24 24" aria-hidden="true">' +
+      IKON.tetes + '</svg>' +
+      '<span class="judul-kosong">' + esc(judul) + '</span>' + esc(pesan) +
+      (aksiHtml ? '<div class="jarak-atas">' + aksiHtml + '</div>' : '') + '</div>';
+  }
+
+  function tabelLaporan(daftar, tampilWilayah, user) {
     if (!daftar.length) {
-      return '<div class="kosong"><span class="ikon">&#128167;</span>Belum ada laporan.</div>';
+      return kosongHtml('Halaman ini masih kosong',
+        'Belum ada catatan yang cocok. Coba longgarkan saringannya, atau buat laporan baru.');
     }
     var baris = daftar.map(function (l) {
+      var aksi = '<a href="#/detail/' + esc(l.id) + '">Rincian</a>';
+      if (user && user.peran === 'warga' && l.emailPelapor === user.email &&
+          l.status === 'Menunggu') {
+        aksi += '<a href="#/edit-laporan/' + esc(l.id) + '">Ubah</a>' +
+          '<button type="button" class="bahaya" data-aksi="batalkan-laporan" data-id="' +
+          esc(l.id) + '">Batalkan</button>';
+      }
       return '<tr>' +
         '<td class="id-laporan">' + esc(l.id) + '</td>' +
-        (tampilWilayah ? '<td>' + esc(l.wilayah) + '</td>' : '') +
+        (tampilWilayah ? '<td>' + esc(l.dusun) + '<br><small>' + esc(l.wilayah) + '</small></td>' : '') +
         '<td>' + fmtTanggalSingkat(l.tanggal) + '</td>' +
-        '<td>' + fmtAngka(l.kebutuhanLiter) + ' L &middot; ' + l.keluarga + ' keluarga</td>' +
+        '<td><b>' + fmtAngka(l.kebutuhanLiter) + ' L</b><br><small>' +
+          l.keluarga + ' keluarga</small></td>' +
         '<td>' + badgeStatus(l.status) + '</td>' +
-        '<td><a href="#/detail/' + esc(l.id) + '">Rincian</a></td>' +
+        '<td><span class="aksi-tabel">' + aksi + '</span></td>' +
       '</tr>';
     }).join('');
 
     var list = daftar.map(function (l) {
       return '<a class="list-item" href="#/detail/' + esc(l.id) + '">' +
         '<span class="utama">' +
-          '<span class="baris1">' + esc(l.id) + ' &middot; ' + fmtAngka(l.kebutuhanLiter) + ' L</span><br>' +
-          '<span class="baris2">' + fmtTanggalSingkat(l.tanggal) + ' &middot; ' + l.keluarga + ' keluarga</span>' +
-        '</span>' + badgeStatus(l.status) + '<span class="chevron">&rsaquo;</span></a>';
+          '<span class="baris1"><span class="mono">' + esc(l.id) + '</span> &middot; ' +
+            fmtAngka(l.kebutuhanLiter) + ' L</span><br>' +
+          '<span class="baris2">' + esc(l.dusun) + ' &middot; ' +
+            fmtTanggalSingkat(l.tanggal) + ' &middot; ' + l.keluarga + ' keluarga</span>' +
+        '</span>' + badgeStatus(l.status) +
+        '<span class="chevron">' + ikon('panah') + '</span></a>';
     }).join('');
 
     return '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
-      '<th>ID laporan</th>' + (tampilWilayah ? '<th>Wilayah</th>' : '') +
-      '<th>Tanggal</th><th>Kebutuhan</th><th>Status</th><th>Rincian</th>' +
+      '<th>ID laporan</th>' + (tampilWilayah ? '<th>Dusun / wilayah</th>' : '') +
+      '<th>Tanggal</th><th>Kebutuhan</th><th>Status</th><th>Aksi</th>' +
       '</tr></thead><tbody>' + baris + '</tbody></table></div>' +
       '<div class="list-mobile">' + list + '</div>';
   }
 
-  /* ---------------- Layar warga ---------------- */
+  function opsiSelect(daftar, terpilih) {
+    return daftar.map(function (o) {
+      return '<option value="' + esc(o) + '"' + (o === terpilih ? ' selected' : '') +
+        '>' + esc(o) + '</option>';
+    }).join('');
+  }
+
+  /* ---------------- Laporan saya (cari, saring, urut) ---------------- */
+
+  function saringDanUrutLaporan(daftar) {
+    var hasil = daftar.filter(function (l) {
+      if (saringLaporanSaya.status !== 'semua' &&
+          l.status !== saringLaporanSaya.status) return false;
+      if (saringLaporanSaya.kata) {
+        var teks = (l.id + ' ' + l.dusun + ' ' + l.wilayah + ' ' + l.deskripsi)
+          .toLowerCase();
+        if (teks.indexOf(saringLaporanSaya.kata.toLowerCase()) === -1) return false;
+      }
+      return true;
+    });
+    if (saringLaporanSaya.urut === 'terlama') {
+      hasil.sort(function (a, b) {
+        return a.tanggal !== b.tanggal
+          ? (a.tanggal < b.tanggal ? -1 : 1)
+          : (a.id < b.id ? -1 : 1);
+      });
+    } else if (saringLaporanSaya.urut === 'kebutuhan') {
+      hasil.sort(function (a, b) { return b.kebutuhanLiter - a.kebutuhanLiter; });
+    } else {
+      hasil = urutTerbaru(hasil);
+    }
+    return hasil;
+  }
 
   function tampilanLaporanSaya(user) {
-    var milikSaya = urutTerbaru(db.laporan.filter(function (l) {
+    var milikSaya = db.laporan.filter(function (l) {
       return l.emailPelapor === user.email;
-    }));
+    });
+    var tampil = saringDanUrutLaporan(milikSaya);
 
     var dalamPenanganan = milikSaya.filter(function (l) {
       return l.status === 'Ditangani';
     })[0];
-    var highlight = '';
+    var sorotan = '';
     if (dalamPenanganan) {
       var terjadwal = penyaluranTerjadwal(dalamPenanganan.id);
-      highlight = '<a class="kartu kartu-highlight" href="#/detail/' + esc(dalamPenanganan.id) + '">' +
-        '<div class="highlight-judul">Bantuan dalam penanganan</div>' +
-        '<div class="highlight-teks">' + esc(dalamPenanganan.id) + ' &middot; ' +
+      var hariLagi = terjadwal
+        ? Math.round((new Date(terjadwal.tanggal + 'T00:00:00Z') -
+            new Date(tanggalAcuanSkor() + 'T00:00:00Z')) / 86400000)
+        : null;
+      sorotan = '<a class="sorotan" href="#/detail/' + esc(dalamPenanganan.id) + '">' +
+        '<div><div class="cap">Bantuan dalam penanganan</div>' +
+        '<div class="judul-sorotan">Tangki untuk ' + esc(dalamPenanganan.dusun) +
+          ' sedang disiapkan</div>' +
+        '<div class="ket-sorotan">' + esc(dalamPenanganan.id) + ' &middot; ' +
           (terjadwal
-            ? 'Penyaluran dijadwalkan ' + fmtTanggalSingkat(terjadwal.tanggal) + '.'
-            : 'Sedang ditangani petugas.') +
-        '</div></a>';
+            ? fmtAngka(terjadwal.volumeLiter) + ' liter dijadwalkan ' +
+              fmtTanggal(terjadwal.tanggal) + '. Siapkan jeriken di titik kumpul.'
+            : 'Petugas sedang mengatur jadwal penyalurannya.') +
+        '</div></div>' +
+        (hariLagi !== null
+          ? '<div class="hitung-mundur"><div class="besar">' +
+            (hariLagi <= 0 ? 'Hari ini' : hariLagi + ' hari') + '</div>' +
+            '<div class="kecil">' + (hariLagi <= 0 ? 'tangki datang' : 'lagi tangki datang') +
+            '</div></div>'
+          : '') +
+        konturSvg('kontur') + '</a>';
     }
 
-    var isi = kepalaHalaman('RUANG WARGA / DATA SIMULASI', 'Laporan saya',
-        'Ajukan kebutuhan air bersih dan pantau laporan milik Anda.',
-        '<a class="btn btn-primer" href="#/buat-laporan">+ Buat laporan</a>') +
-      highlight +
+    var statusAda = ['semua'].concat(window.SIAGA.STATUS);
+    var isi = kepalaHalaman('Ruang warga / buku catatan', 'Laporan saya',
+        'Semua laporan yang pernah kamu kirim ke posko, beserta kabar penanganannya.',
+        '<a class="btn btn-primer" href="#/buat-laporan">' + ikon('tambah') +
+          'Buat laporan</a>') +
+      sorotan +
       '<section class="kartu">' +
         '<h2 class="kartu-judul">Riwayat laporan</h2>' +
-        '<p class="kartu-sub">' + milikSaya.length + ' laporan terkirim dari akun ini.</p>' +
-        tabelLaporan(milikSaya, true) +
+        '<p class="kartu-sub">' + milikSaya.length + ' laporan terkirim dari akun ini' +
+          (tampil.length !== milikSaya.length
+            ? ', ' + tampil.length + ' yang cocok dengan saringan' : '') + '.</p>' +
+        '<div class="toolbar tanpa-cetak">' +
+          '<div class="field tumbuh"><label for="cari-laporan-saya">Cari laporan</label>' +
+            '<input id="cari-laporan-saya" type="search" placeholder="ID, dusun, atau isi laporan..." ' +
+              'value="' + esc(saringLaporanSaya.kata) + '"></div>' +
+          '<div class="field"><label for="saring-status">Status</label>' +
+            '<select id="saring-status">' +
+              statusAda.map(function (st) {
+                return '<option value="' + st + '"' +
+                  (saringLaporanSaya.status === st ? ' selected' : '') + '>' +
+                  (st === 'semua' ? 'Semua status' : st) + '</option>';
+              }).join('') +
+            '</select></div>' +
+          '<div class="field"><label for="urut-laporan">Urutkan</label>' +
+            '<select id="urut-laporan">' +
+              '<option value="terbaru"' + (saringLaporanSaya.urut === 'terbaru' ? ' selected' : '') + '>Terbaru dulu</option>' +
+              '<option value="terlama"' + (saringLaporanSaya.urut === 'terlama' ? ' selected' : '') + '>Terlama dulu</option>' +
+              '<option value="kebutuhan"' + (saringLaporanSaya.urut === 'kebutuhan' ? ' selected' : '') + '>Kebutuhan terbesar</option>' +
+            '</select></div>' +
+        '</div>' +
+        tabelLaporan(tampil, true, user) +
       '</section>';
 
     app.innerHTML = kerangka(user, 'laporan-saya', isi);
   }
 
-  function opsiSelect(daftar, terpilih) {
-    return daftar.map(function (o) {
-      return '<option value="' + esc(o) + '"' + (o === terpilih ? ' selected' : '') + '>' + esc(o) + '</option>';
-    }).join('');
-  }
+  /* ---------------- Buat / ubah laporan ---------------- */
 
-  function tampilanBuatLaporan(user) {
-    var opsiKondisi = '<option value="" selected>Pilih kondisi</option>' +
-      opsiSelect(window.SIAGA.KONDISI_SUMBER_AIR, null);
+  function formLaporan(user, laporanEdit) {
+    var edit = !!laporanEdit;
+    var nilai = laporanEdit || {
+      pelapor: user.nama, alamatWilayah: '', dusun: 'Dusun Panek',
+      wilayah: 'Desa Ban', anggotaKeluarga: 4, keluarga: 1,
+      kondisi: '', kebutuhanLiter: '', deskripsi: '', foto: null
+    };
+    fotoSementara = nilai.foto || null;
 
-    var isi = kepalaHalaman('RUANG WARGA / PELAPORAN', 'Buat laporan',
-        'Isi data agar petugas dapat menilai kebutuhan air di wilayah Anda.') +
+    var opsiKondisi = '<option value=""' + (!nilai.kondisi ? ' selected' : '') +
+      '>Pilih kondisi</option>' + opsiSelect(window.SIAGA.KONDISI_SUMBER_AIR, nilai.kondisi);
+    var literAwal = 20;
+    var estimasiAwal = window.SIAGA.estimasiKebutuhan(
+      nilai.anggotaKeluarga, nilai.keluarga, literAwal);
+
+    var isi = kepalaHalaman('Ruang warga / pelaporan',
+        edit ? 'Ubah laporan ' + laporanEdit.id : 'Buat laporan',
+        edit
+          ? 'Laporan ini masih menunggu pemeriksaan, jadi datanya masih boleh diperbaiki.'
+          : 'Isi sejujur-jujurnya. Petugas memakai data ini untuk menilai urutan tangki.') +
       '<div class="duo"><section class="kartu">' +
         '<h2 class="kartu-judul">Data kebutuhan air</h2>' +
-        '<p class="kartu-sub">Semua kolom wajib diisi.</p>' +
+        '<p class="kartu-sub">Kolom bertanda wajib harus diisi.</p>' +
         '<div class="galat" id="galat"></div>' +
-        '<form id="form-laporan" novalidate><div class="form-grid">' +
-          '<div class="field"><label for="nama-pelapor">Nama pelapor</label>' +
-            '<input id="nama-pelapor" name="nama-pelapor" type="text" autocomplete="name" ' +
-              'placeholder="Masukkan nama lengkap" value="' + esc(user.nama) + '" required></div>' +
-          '<div class="field"><label for="alamat-wilayah">Alamat wilayah</label>' +
-            '<input id="alamat-wilayah" name="alamat-wilayah" type="text" ' +
-              'placeholder="Masukkan dusun dan desa" required></div>' +
-          '<div class="field"><label for="anggota-keluarga">Anggota keluarga</label>' +
-            '<input id="anggota-keluarga" name="anggota-keluarga" type="number" min="1" max="99" ' +
-              'placeholder="Contoh: 4 orang" required></div>' +
-          '<div class="field"><label for="keluarga">Jumlah keluarga terdampak</label>' +
-            '<input id="keluarga" name="keluarga" type="number" min="1" max="999" ' +
-              'placeholder="Contoh: 1 keluarga" required></div>' +
-          '<div class="field"><label for="kondisi">Ketersediaan air saat ini</label>' +
-            '<select id="kondisi" name="kondisi" required>' + opsiKondisi + '</select></div>' +
-          '<div class="field"><label for="kebutuhan">Perkiraan kebutuhan (liter)</label>' +
-            '<input id="kebutuhan" name="kebutuhan" type="number" min="50" step="50" ' +
-              'placeholder="Contoh: 400" required></div>' +
-          '<div class="field lebar-penuh"><label for="deskripsi">Keterangan tambahan</label>' +
-            '<textarea id="deskripsi" name="deskripsi" rows="4" ' +
-              'placeholder="Jelaskan situasi dan kebutuhan khusus" required></textarea></div>' +
+        '<form id="form-laporan" data-edit-id="' + (edit ? esc(laporanEdit.id) : '') +
+          '" novalidate><div class="form-grid">' +
+          '<div class="field"><label for="nama-pelapor">Nama pelapor *</label>' +
+            '<input id="nama-pelapor" type="text" autocomplete="name" ' +
+              'placeholder="Masukkan nama lengkap" value="' + esc(nilai.pelapor) + '" required></div>' +
+          '<div class="field"><label for="alamat-wilayah">Alamat wilayah *</label>' +
+            '<input id="alamat-wilayah" type="text" placeholder="Contoh: Dusun Panek, Desa Ban" ' +
+              'value="' + esc(nilai.alamatWilayah || '') + '" required>' +
+            '<div class="bantuan">Tulis dusun dan desanya, misalnya Dusun Panek, Desa Ban.</div></div>' +
+          '<div class="field"><label for="anggota-keluarga">Anggota per keluarga *</label>' +
+            '<input id="anggota-keluarga" type="number" min="1" max="99" ' +
+              'placeholder="Contoh: 4 orang" value="' + nilai.anggotaKeluarga + '" required></div>' +
+          '<div class="field"><label for="keluarga">Jumlah keluarga terdampak *</label>' +
+            '<input id="keluarga" type="number" min="1" max="999" ' +
+              'placeholder="Contoh: 6 keluarga" value="' + nilai.keluarga + '" required></div>' +
+          '<div class="field"><label for="kondisi">Ketersediaan air saat ini *</label>' +
+            '<select id="kondisi" required>' + opsiKondisi + '</select></div>' +
+          '<div class="field"><label for="kebutuhan">Perkiraan kebutuhan (liter) *</label>' +
+            '<input id="kebutuhan" type="number" min="50" step="50" ' +
+              'placeholder="Contoh: 400" value="' + nilai.kebutuhanLiter + '" required></div>' +
         '</div>' +
-        '<button type="submit" class="btn btn-primer btn-lebar-mobile">Kirim laporan</button>' +
+        '<div class="kalkulator">' +
+          '<div class="judul-kalkulator">' + ikon('hitung') +
+            'Kalkulator estimasi kebutuhan</div>' +
+          '<div class="form-grid">' +
+            '<div class="field"><label for="liter-per-orang">Liter per orang per hari</label>' +
+              '<input id="liter-per-orang" type="number" min="5" max="100" value="' +
+                literAwal + '"></div>' +
+            '<div class="field"><label>Patokan posko</label>' +
+              '<div class="bantuan" style="margin-top:10px">Kebutuhan dasar minum, masak, ' +
+              'dan mandi seperlunya sekitar 20 liter per orang per hari.</div></div>' +
+          '</div>' +
+          '<div class="hasil-kalkulator">' +
+            '<span class="nilai" id="hasil-estimasi">' + fmtAngka(estimasiAwal) + ' L</span>' +
+            '<span class="rumus" id="rumus-estimasi"></span>' +
+            '<button type="button" class="btn btn-tinta btn-kecil" ' +
+              'data-aksi="pakai-estimasi">Pakai angka ini</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="field"><label for="deskripsi">Keterangan tambahan *</label>' +
+          '<textarea id="deskripsi" rows="4" ' +
+            'placeholder="Ceritakan kondisi sumber air, sejak kapan, dan siapa yang paling terdampak" required>' +
+            esc(nilai.deskripsi) + '</textarea></div>' +
+        '<div class="field"><label for="foto">Foto kondisi sumber air (boleh kosong)</label>' +
+          '<div class="unggah-foto" id="wadah-foto">' +
+            (fotoSementara
+              ? '<img id="pratinjau-foto" src="' + fotoSementara + '" alt="Foto kondisi sumber air">'
+              : '<img id="pratinjau-foto" alt="Pratinjau foto kondisi" hidden>') +
+            '<input id="foto" type="file" accept="image/*">' +
+            '<div class="bantuan">Foto sumur, bak penampungan, atau antrean jeriken membantu ' +
+            'petugas menilai. Foto diperkecil otomatis sebelum disimpan.</div>' +
+            (fotoSementara
+              ? '<button type="button" class="btn btn-garis btn-kecil jarak-atas" ' +
+                'data-aksi="hapus-foto">Hapus foto</button>' : '') +
+          '</div></div>' +
+        '<div class="aksi-dua">' +
+          '<a class="btn btn-garis" href="' +
+            (edit ? '#/detail/' + esc(laporanEdit.id) : '#/laporan-saya') + '">Batal</a>' +
+          '<button type="submit" class="btn btn-primer">' +
+            (edit ? 'Simpan perubahan' : 'Kirim laporan ke posko') + '</button>' +
+        '</div>' +
         '</form></section>' +
-        '<aside class="kartu tips">' +
+        '<aside class="kartu">' +
           '<h2 class="kartu-judul">Sebelum mengirim</h2>' +
-          '<div class="tips-item"><b>Lokasi yang jelas</b>' +
-            '<p>Cantumkan nama dusun, desa, dan alamat yang bisa diperiksa petugas.</p></div>' +
-          '<div class="tips-item"><b>Tambahkan kondisi khusus</b>' +
-            '<p>Sebutkan bila ada warga rentan atau sumber air tidak tersedia.</p></div>' +
+          '<div class="tips-item"><span class="no-tips">1</span><div>' +
+            '<b>Lokasi yang jelas</b><p>Cantumkan nama dusun, desa, dan patokan yang ' +
+            'bisa ditemukan sopir tangki.</p></div></div>' +
+          '<div class="tips-item"><span class="no-tips">2</span><div>' +
+            '<b>Sebutkan yang rentan</b><p>Balita, lansia, ibu hamil, atau warga sakit ' +
+            'membuat laporanmu diprioritaskan.</p></div></div>' +
+          '<div class="tips-item"><span class="no-tips">3</span><div>' +
+            '<b>Satu laporan per dusun</b><p>Kalau tetangga sudah melapor untuk titik ' +
+            'yang sama, cukup pantau laporan itu.</p></div></div>' +
+          '<div class="catatan"><b>Setelah terkirim</b><br>Laporan masuk antrean ' +
+            'verifikasi. Kamu dapat kabar di lonceng notifikasi setiap statusnya berubah.</div>' +
         '</aside></div>';
 
-    app.innerHTML = kerangka(user, 'buat-laporan', isi);
-
-    document.getElementById('form-laporan').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var ambil = function (id) { return document.getElementById(id).value.trim(); };
-      var galat = document.getElementById('galat');
-      function gagal(pesan) { galat.textContent = pesan; galat.classList.add('tampil'); }
-
-      var namaPelapor = ambil('nama-pelapor');
-      var alamatWilayah = ambil('alamat-wilayah');
-      var anggotaKeluarga = Number(ambil('anggota-keluarga'));
-      var keluarga = Number(ambil('keluarga'));
-      var kondisi = ambil('kondisi');
-      var kebutuhan = Number(ambil('kebutuhan'));
-      var deskripsi = ambil('deskripsi');
-
-      if (!namaPelapor || !alamatWilayah || !deskripsi) {
-        return gagal('Semua kolom wajib diisi.');
-      }
-      if (!kondisi) return gagal('Pilih ketersediaan air saat ini terlebih dahulu.');
-      if (!(anggotaKeluarga >= 1) || !(keluarga >= 1) || !(kebutuhan >= 50)) {
-        return gagal('Anggota keluarga dan jumlah keluarga terdampak minimal 1, ' +
-          'perkiraan kebutuhan minimal 50 liter.');
-      }
-
-      // Wilayah dikenali dari nama desa pada alamat, dusun dari bagian pertamanya.
-      var wilayah = alamatWilayah;
-      window.SIAGA.WILAYAH.forEach(function (w) {
-        if (alamatWilayah.toLowerCase().indexOf(w.toLowerCase()) !== -1) wilayah = w;
-      });
-      var dusun = alamatWilayah.split(',')[0].trim() || alamatWilayah;
-
-      var id = 'SA-' + ('00' + db.nomorBerikutnya).slice(-3);
-      db.nomorBerikutnya++;
-      db.laporan.push({
-        id: id, pelapor: namaPelapor, emailPelapor: user.email,
-        wilayah: wilayah, dusun: dusun, alamatWilayah: alamatWilayah,
-        anggotaKeluarga: anggotaKeluarga,
-        keluarga: keluarga, kebutuhanLiter: kebutuhan,
-        kondisi: kondisi, deskripsi: deskripsi,
-        kontak: namaPelapor, telepon: user.telepon || '',
-        tanggal: hariIni(), status: 'Menunggu'
-      });
-      tambahRiwayat(id, 'Laporan diterima', 'Pengajuan tercatat.');
-      simpanDb(db);
-      infoDialog('Laporan terkirim',
-        'Laporan ' + id + ' berhasil terkirim dan menunggu verifikasi petugas. ' +
-        'Pantau status penanganannya di halaman Laporan saya.')
-        .then(function () { location.hash = '#/detail/' + id; });
-    });
+    app.innerHTML = kerangka(user, edit ? 'laporan-saya' : 'buat-laporan', isi);
+    perbaruiKalkulator(false);
   }
+
+  function perbaruiKalkulator(isiKebutuhan) {
+    var anggota = document.getElementById('anggota-keluarga');
+    var keluarga = document.getElementById('keluarga');
+    var liter = document.getElementById('liter-per-orang');
+    var hasil = document.getElementById('hasil-estimasi');
+    if (!anggota || !keluarga || !liter || !hasil) return 0;
+    var estimasi = window.SIAGA.estimasiKebutuhan(
+      anggota.value, keluarga.value, liter.value);
+    hasil.textContent = fmtAngka(estimasi) + ' L';
+    var rumus = document.getElementById('rumus-estimasi');
+    if (rumus) {
+      rumus.textContent = (Number(anggota.value) || 0) + ' orang x ' +
+        (Number(keluarga.value) || 0) + ' keluarga x ' +
+        (Number(liter.value) || 0) + ' L, dibulatkan ke 50 L';
+    }
+    if (isiKebutuhan) {
+      var kebutuhan = document.getElementById('kebutuhan');
+      if (kebutuhan && estimasi >= 50) kebutuhan.value = estimasi;
+    }
+    return estimasi;
+  }
+
+  // Perkecil foto di canvas supaya muat di localStorage (maks ~900 KB dataURL).
+  function prosesFoto(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf('image/') !== 0) {
+      toast('File itu bukan gambar. Pilih foto kondisi sumber air.');
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      toast('Foto terlalu besar (maks 12 MB).');
+      return;
+    }
+    var pembaca = new FileReader();
+    pembaca.onload = function () {
+      var gambar = new Image();
+      gambar.onload = function () {
+        var maks = 900;
+        var skala = Math.min(1, maks / Math.max(gambar.width, gambar.height));
+        var kanvas = document.createElement('canvas');
+        kanvas.width = Math.max(1, Math.round(gambar.width * skala));
+        kanvas.height = Math.max(1, Math.round(gambar.height * skala));
+        var ctx = kanvas.getContext('2d');
+        ctx.drawImage(gambar, 0, 0, kanvas.width, kanvas.height);
+        var dataUrl = kanvas.toDataURL('image/jpeg', 0.72);
+        if (dataUrl.length > 900000) {
+          dataUrl = kanvas.toDataURL('image/jpeg', 0.5);
+        }
+        if (dataUrl.length > 900000) {
+          toast('Foto masih terlalu besar setelah diperkecil. Coba foto lain.');
+          return;
+        }
+        fotoSementara = dataUrl;
+        var pratinjau = document.getElementById('pratinjau-foto');
+        if (pratinjau) {
+          pratinjau.src = dataUrl;
+          pratinjau.hidden = false;
+        }
+        toast('Foto terlampir dan sudah diperkecil.');
+      };
+      gambar.onerror = function () { toast('Foto tidak bisa dibaca.'); };
+      gambar.src = pembaca.result;
+    };
+    pembaca.readAsDataURL(file);
+  }
+
+  /* ---------------- Detail laporan ---------------- */
 
   function tampilanDetail(user, id) {
     var l = cariLaporan(id);
@@ -543,19 +910,18 @@
       return;
     }
 
-    // Timeline terbaru di atas, sesuai desain (mis. SA-026).
     var riwayat = db.riwayat
       .filter(function (r) { return r.laporanId === id; })
       .sort(function (a, b) {
         if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
         return b.id - a.id;
       });
-
     var timeline = riwayat.map(function (r, i) {
       return '<li' + (i === 0 ? ' class="terakhir"' : '') + '>' +
         '<span class="titik"></span>' +
+        '<div class="waktu">' + fmtTanggalSingkat(r.tanggal) + '</div>' +
         '<div class="judul">' + esc(r.judul) + '</div>' +
-        '<div class="ket">' + fmtTanggalPendek(r.tanggal) + ' &middot; ' + esc(r.keterangan) + '</div></li>';
+        '<div class="ket">' + esc(r.keterangan) + '</div></li>';
     }).join('');
 
     var terjadwal = penyaluranTerjadwal(l.id);
@@ -566,242 +932,651 @@
     if (terjadwal) {
       highlight = '<div class="highlight-rencana">' +
         '<div class="highlight-judul">Rencana penyaluran</div>' +
-        '<div>' + fmtTanggalSingkat(terjadwal.tanggal) + ' &middot; ' +
-          fmtAngka(terjadwal.volumeLiter) + ' liter &middot; Terjadwal</div></div>';
+        '<div class="isi-rencana">' + fmtTanggal(terjadwal.tanggal) + ' &middot; ' +
+          fmtAngka(terjadwal.volumeLiter) + ' liter &middot; Terjadwal</div>' +
+        '<div>Petugas: ' + esc(terjadwal.petugas) +
+          '. Kumpulkan jeriken bersih di titik kumpul ' + esc(l.dusun) + '.</div></div>';
     } else if (selesaiSalur.length) {
       var terakhir = selesaiSalur[selesaiSalur.length - 1];
       highlight = '<div class="highlight-rencana">' +
         '<div class="highlight-judul">Penyaluran selesai</div>' +
-        '<div>' + fmtTanggalSingkat(terakhir.tanggal) + ' &middot; ' +
-          fmtAngka(terakhir.volumeLiter) + ' liter &middot; Selesai</div></div>';
+        '<div class="isi-rencana">' + fmtTanggal(terakhir.tanggal) + ' &middot; ' +
+          fmtAngka(terakhir.volumeLiter) + ' liter &middot; Selesai</div>' +
+        '<div>Disalurkan oleh ' + esc(terakhir.petugas) + '.</div></div>';
     }
 
-    var aksiPetugas = '';
+    var aksi = '';
     if (user.peran === 'petugas' && l.status === 'Menunggu') {
-      aksiPetugas = '<div class="aksi-dua">' +
-        '<button type="button" class="btn btn-merah-garis" data-aksi="tolak" data-id="' + esc(l.id) + '">Tolak</button>' +
-        '<button type="button" class="btn btn-hijau" data-aksi="setujui" data-id="' + esc(l.id) + '">Setujui</button></div>';
-    } else if (user.peran === 'petugas' && (l.status === 'Disetujui' || l.status === 'Ditangani')) {
-      aksiPetugas = '<div class="aksi-dua"><a class="btn btn-primer" href="#/distribusi/' +
-        esc(l.id) + '">Catat penyaluran</a></div>';
+      aksi = '<div class="aksi-dua tanpa-cetak">' +
+        '<a class="btn btn-tinta" href="#/verifikasi/' + esc(l.id) + '">' +
+          ikon('periksa') + 'Periksa di verifikasi</a></div>';
+    } else if (user.peran === 'petugas' &&
+        (l.status === 'Disetujui' || l.status === 'Ditangani')) {
+      aksi = '<div class="aksi-dua tanpa-cetak"><a class="btn btn-primer" href="#/distribusi/' +
+        esc(l.id) + '">' + ikon('tangki') + 'Catat penyaluran</a></div>';
+    } else if (user.peran === 'warga' && l.status === 'Menunggu') {
+      aksi = '<div class="aksi-dua tanpa-cetak">' +
+        '<a class="btn btn-garis" href="#/edit-laporan/' + esc(l.id) + '">Ubah laporan</a>' +
+        '<button type="button" class="btn btn-merah-garis" data-aksi="batalkan-laporan" ' +
+          'data-id="' + esc(l.id) + '">Batalkan laporan</button></div>';
     }
 
     var kembali = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
-
     var isi = kepalaHalaman(
-        (user.peran === 'petugas' ? 'RUANG PETUGAS' : 'RUANG WARGA') + ' / DATA SIMULASI',
+        (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga') + ' / rincian catatan',
         'Detail laporan',
-        l.id + ' · Diajukan ' + fmtTanggal(l.tanggal)) +
-      '<p><a href="' + kembali + '">&larr; Kembali</a></p>' +
+        l.id + ' · diajukan ' + fmtTanggal(l.tanggal) + ' oleh ' + l.pelapor,
+        '<span class="tanpa-cetak"><button type="button" class="btn btn-garis" ' +
+          'data-aksi="cetak">' + ikon('cetak') + 'Cetak ringkasan</button></span>') +
+      '<p class="tanpa-cetak"><a href="' + kembali + '">' + ikon('kembali') +
+        ' Kembali ke daftar</a></p>' +
       '<div class="duo-sama">' +
         '<section class="kartu">' +
           '<div class="judul-badge"><h2 class="kartu-judul">Kebutuhan air bersih</h2>' +
             badgeStatus(l.status) + '</div>' +
           '<dl class="rincian">' +
-            '<div><dt>Wilayah</dt><dd>' + esc(l.wilayah) + '</dd></div>' +
+            '<div><dt>Dusun / wilayah</dt><dd>' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</dd></div>' +
             '<div><dt>Keluarga terdampak</dt><dd>' + l.keluarga + ' keluarga</dd></div>' +
             '<div><dt>Perkiraan kebutuhan</dt><dd>' + fmtAngka(l.kebutuhanLiter) + ' liter</dd></div>' +
             '<div><dt>Ketersediaan air</dt><dd>' + esc(l.kondisi) + '</dd></div>' +
-            '<div><dt>Alamat wilayah</dt><dd>' + esc(l.alamatWilayah || (l.dusun + ', ' + l.wilayah)) + '</dd></div>' +
-            '<div><dt>Anggota keluarga</dt><dd>' + (l.anggotaKeluarga ? l.anggotaKeluarga + ' orang' : '-') + '</dd></div>' +
+            '<div><dt>Alamat wilayah</dt><dd>' +
+              esc(l.alamatWilayah || (l.dusun + ', ' + l.wilayah)) + '</dd></div>' +
+            '<div><dt>Anggota per keluarga</dt><dd>' +
+              (l.anggotaKeluarga ? l.anggotaKeluarga + ' orang' : '-') + '</dd></div>' +
             '<div><dt>Pelapor</dt><dd>' + esc(l.pelapor) + '</dd></div>' +
-            '<div><dt>Kontak</dt><dd>' + esc(l.kontak) + (l.telepon ? '<br>' + esc(l.telepon) : '') + '</dd></div>' +
+            '<div><dt>Kontak</dt><dd>' + esc(l.kontak) +
+              (l.telepon ? '<br><span class="mono">' + esc(l.telepon) + '</span>' : '') +
+              '</dd></div>' +
           '</dl>' +
           highlight +
           '<p class="jarak-atas">' + esc(l.deskripsi) + '</p>' +
-          aksiPetugas +
+          (l.foto
+            ? '<img class="foto-laporan" src="' + l.foto +
+              '" alt="Foto kondisi sumber air laporan ' + esc(l.id) + '">' +
+              '<div class="keterangan-foto">Foto kondisi terlampir dari pelapor &middot; ' +
+              esc(l.id) + '</div>'
+            : '') +
+          aksi +
+          '<div class="catatan tanpa-cetak"><b>Hubungi posko</b><br>' +
+            'Ada perubahan kondisi di dusun? Telepon posko di ' +
+            '<a href="tel:+6281234567890">0812-3456-7890</a> atau ' +
+            '<a href="https://wa.me/6281234567890" target="_blank" rel="noopener">' +
+            'kirim WhatsApp</a> (nomor contoh) sambil menyebut ID ' + esc(l.id) + '.</div>' +
         '</section>' +
         '<section class="kartu">' +
           '<h2 class="kartu-judul">Riwayat penanganan</h2>' +
+          '<p class="kartu-sub">Catatan terbaru di paling atas.</p>' +
           '<ul class="timeline">' + timeline + '</ul>' +
         '</section>' +
       '</div>';
 
-    app.innerHTML = kerangka(user, user.peran === 'petugas' ? 'dasbor' : 'laporan-saya', isi);
+    app.innerHTML = kerangka(user,
+      user.peran === 'petugas' ? 'dasbor' : 'laporan-saya', isi);
   }
 
-  /* ---------------- Layar petugas ---------------- */
+  /* ---------------- Profil & pengaturan ---------------- */
 
-  function kartuStat(angka, label, aksen) {
-    return '<div class="kartu kartu-stat' + (aksen ? ' aksen-' + aksen : '') + '">' +
-      '<div class="angka">' + angka + '</div><div class="label">' + esc(label) + '</div></div>';
+  function tampilanProfil(user) {
+    var gelap = temaAktif() === 'gelap';
+    var isi = kepalaHalaman('Pengaturan akun', 'Profil saya',
+        'Nama dan nomor telepon ini dipakai petugas untuk menghubungimu soal laporan.') +
+      '<div class="duo-sama">' +
+        '<section class="kartu"><h2 class="kartu-judul">Data diri</h2>' +
+          '<p class="kartu-sub">Email masuk: <span class="mono">' + esc(user.email) +
+            '</span> &middot; peran: ' + esc(user.peran) + '</p>' +
+          '<div class="galat" id="galat-profil"></div>' +
+          '<form id="form-profil" novalidate>' +
+            '<div class="field"><label for="profil-nama">Nama lengkap</label>' +
+              '<input id="profil-nama" type="text" autocomplete="name" value="' +
+                esc(user.nama) + '" required></div>' +
+            '<div class="field"><label for="profil-telepon">Nomor telepon</label>' +
+              '<input id="profil-telepon" type="tel" autocomplete="tel" value="' +
+                esc(user.telepon || '') + '" required></div>' +
+            '<button type="submit" class="btn btn-primer btn-lebar-mobile">Simpan data diri</button>' +
+          '</form>' +
+          '<hr style="border:none;border-top:1px solid var(--garis);margin:26px 0">' +
+          '<h2 class="kartu-judul">Ganti kata sandi</h2>' +
+          '<div class="galat" id="galat-sandi"></div>' +
+          '<form id="form-sandi" novalidate>' +
+            fieldKataSandi('sandi-lama', 'Kata sandi sekarang', 'Kata sandi saat ini', 'current-password') +
+            fieldKataSandi('sandi-baru', 'Kata sandi baru', 'Minimal 6 karakter', 'new-password') +
+            fieldKataSandi('sandi-ulang', 'Ulangi kata sandi baru', 'Ulangi kata sandi baru', 'new-password') +
+            '<button type="submit" class="btn btn-tinta btn-lebar-mobile">Ganti kata sandi</button>' +
+          '</form>' +
+        '</section>' +
+        '<section class="kartu"><h2 class="kartu-judul">Tampilan & data</h2>' +
+          '<p class="kartu-sub">Mode gelap seperti lampu posko malam hari: tinta ' +
+            'lebih pekat, kertas meredup, aksen tetap sama.</p>' +
+          '<div class="field"><label>Mode tampilan</label>' +
+            '<div class="segmen" role="group" aria-label="Pilih mode tampilan">' +
+              '<button type="button" data-aksi="atur-tema" data-tema="terang"' +
+                (!gelap ? ' class="aktif"' : '') + '>Terang</button>' +
+              '<button type="button" data-aksi="atur-tema" data-tema="gelap"' +
+                (gelap ? ' class="aktif"' : '') + '>Gelap</button>' +
+            '</div></div>' +
+          '<div class="catatan"><b>Data demo</b><br>Semua data tersimpan di browser ' +
+            'ini (localStorage). Mereset akan mengembalikan buku catatan ke contoh awal: ' +
+            '26 laporan, 6.500 liter tersalurkan, stok tangki penuh lagi.</div>' +
+          '<div class="aksi-dua">' +
+            '<button type="button" class="btn btn-merah-garis" data-aksi="reset-data">' +
+              'Reset data demo</button>' +
+            '<button type="button" class="btn btn-garis" data-aksi="keluar">' +
+              ikon('keluar') + 'Keluar</button>' +
+          '</div>' +
+        '</section>' +
+      '</div>';
+    app.innerHTML = kerangka(user, 'profil', isi);
   }
 
-  function gridStatistik(s) {
-    return '<div class="grid-stat">' +
-      kartuStat(fmtAngka(s.total), 'Laporan masuk') +
-      kartuStat(fmtAngka(s.menunggu), 'Menunggu verifikasi', 'oranye') +
-      kartuStat(fmtAngka(s.disetujui), 'Disetujui', 'biru') +
-      kartuStat(fmtAngka(s.ditangani), 'Sedang ditangani', 'ungu') +
-      kartuStat(fmtAngka(s.selesai), 'Selesai', 'hijau') +
-      kartuStat(fmtAngka(s.airTercatat) + ' L', 'Air tercatat', 'biru') +
+  /* ---------------- Bantuan / FAQ ---------------- */
+
+  function tampilanBantuan(user) {
+    var faq = [
+      ['Siapa yang boleh melapor?',
+        'Semua warga Desa Ban dan desa sekitar yang sumber airnya menipis. Satu laporan cukup untuk satu titik dusun; sebutkan jumlah keluarga yang terdampak supaya tangki yang datang sesuai kebutuhan.'],
+      ['Bagaimana urutan tangki ditentukan?',
+        'Petugas memeriksa laporan lalu memberi skor prioritas dari ketersediaan air, jumlah keluarga terdampak, dan lama menunggu. Dusun yang airnya habis sama sekali dan keluarganya banyak akan didahulukan, tetapi keputusan akhir tetap di tangan petugas yang tahu kondisi lapangan.'],
+      ['Laporan saya sudah disetujui, lalu apa?',
+        'Laporan masuk antrean penjadwalan. Begitu tanggal tangki ditetapkan, statusnya berubah menjadi Ditangani dan kamu menerima notifikasi. Siapkan jeriken bersih di titik kumpul dusun pada hari penyaluran.'],
+      ['Bisa mengubah atau membatalkan laporan?',
+        'Bisa, selama statusnya masih Menunggu. Buka detail laporan lalu pilih Ubah laporan atau Batalkan laporan. Kalau sudah disetujui, hubungi posko supaya jadwal tangki bisa diatur ulang.'],
+      ['Berapa liter yang sebaiknya saya minta?',
+        'Pakai kalkulator di form laporan: anggota per keluarga dikali jumlah keluarga dikali liter per orang per hari. Patokan posko 20 liter per orang per hari untuk minum, masak, dan mandi seperlunya.'],
+      ['Foto kondisi itu wajib?',
+        'Tidak wajib, tetapi sangat membantu. Foto bak penampungan yang kosong atau sumur yang kering membuat petugas lebih cepat yakin tanpa harus survei dua kali.']
+    ];
+    var isi = kepalaHalaman('Bantuan', 'Tanya jawab posko',
+        'Hal-hal yang paling sering ditanyakan warga di balai desa.') +
+      '<section class="kartu"><h2 class="kartu-judul">Alur penanganan</h2>' +
+        '<p class="kartu-sub">Dari laporan masuk sampai air turun dari tangki.</p>' +
+        '<div class="alur-langkah">' +
+          '<div class="langkah"><div class="no-langkah">1</div><b>Warga melapor</b>' +
+            '<p>Isi form kebutuhan, lampirkan foto kalau ada. Laporan langsung tercatat.</p></div>' +
+          '<div class="langkah"><div class="no-langkah">2</div><b>Petugas memeriksa</b>' +
+            '<p>Data dicek dan diberi skor prioritas. Laporan bisa disetujui atau ditolak dengan alasan.</p></div>' +
+          '<div class="langkah"><div class="no-langkah">3</div><b>Tangki dijadwalkan</b>' +
+            '<p>Tanggal dan volume ditetapkan. Warga menerima kabar jadwalnya.</p></div>' +
+          '<div class="langkah"><div class="no-langkah">4</div><b>Air disalurkan</b>' +
+            '<p>Tangki datang ke titik kumpul dusun dan realisasinya dicatat di rekap.</p></div>' +
+        '</div></section>' +
+      '<div class="duo jarak-atas">' +
+        '<section class="kartu faq"><h2 class="kartu-judul">Pertanyaan warga</h2>' +
+          faq.map(function (f, i) {
+            return '<details' + (i === 0 ? ' open' : '') + '><summary>' +
+              '<span class="no-faq">0' + (i + 1) + '</span>' + esc(f[0]) + '</summary>' +
+              '<p>' + esc(f[1]) + '</p></details>';
+          }).join('') +
+        '</section>' +
+        '<aside class="kartu"><h2 class="kartu-judul">Kontak posko</h2>' +
+          '<dl class="rincian" style="grid-template-columns:1fr">' +
+            '<div><dt>Alamat</dt><dd>Balai Desa Ban, Kubu, Karangasem, Bali</dd></div>' +
+            '<div><dt>Jam layanan</dt><dd>Setiap hari 07.00&ndash;17.00 WITA</dd></div>' +
+            '<div><dt>Telepon / WhatsApp</dt><dd><a href="tel:+6281234567890">' +
+              '0812-3456-7890</a> (contoh)</dd></div>' +
+            '<div><dt>Petugas jaga</dt><dd>Petugas Desa Ban</dd></div>' +
+          '</dl>' +
+          '<div class="catatan"><b>Keadaan darurat</b><br>Kalau ada warga sakit atau ' +
+            'sama sekali tidak ada air minum, jangan menunggu antrean web. ' +
+            'Telepon posko atau datang langsung ke balai desa.</div>' +
+        '</aside>' +
+      '</div>';
+    app.innerHTML = kerangka(user, 'bantuan', isi);
+  }
+
+  /* ---------------- Grafik SVG buatan tangan ---------------- */
+
+  function grafikTren() {
+    var acuan = tanggalAcuanSkor();
+    var data = window.SIAGA.trenLaporan(db, acuan, 7);
+    var maks = Math.max.apply(null, data.map(function (d) { return d.jumlah; }).concat([1]));
+    var lebar = 560, tinggi = 210, kiri = 34, bawah = 34, atas = 22;
+    var areaW = lebar - kiri - 14, areaH = tinggi - bawah - atas;
+    var titik = data.map(function (d, i) {
+      return {
+        x: kiri + (areaW / (data.length - 1)) * i,
+        y: atas + areaH - (d.jumlah / maks) * areaH,
+        d: d
+      };
+    });
+    var garis = titik.map(function (t, i) {
+      return (i === 0 ? 'M' : 'L') + t.x.toFixed(1) + ' ' + t.y.toFixed(1);
+    }).join(' ');
+    var area = garis + ' L' + titik[titik.length - 1].x.toFixed(1) + ' ' +
+      (atas + areaH) + ' L' + titik[0].x.toFixed(1) + ' ' + (atas + areaH) + ' Z';
+    var grid = '';
+    for (var g = 0; g <= maks; g++) {
+      var y = atas + areaH - (g / maks) * areaH;
+      grid += '<line class="sumbu" x1="' + kiri + '" y1="' + y.toFixed(1) +
+        '" x2="' + (lebar - 14) + '" y2="' + y.toFixed(1) + '"/>' +
+        '<text x="' + (kiri - 7) + '" y="' + (y + 4).toFixed(1) +
+        '" text-anchor="end">' + g + '</text>';
+    }
+    var label = titik.map(function (t) {
+      return '<circle class="titik-tren" cx="' + t.x.toFixed(1) + '" cy="' +
+        t.y.toFixed(1) + '" r="4.5"><title>' + fmtTanggalSingkat(t.d.tanggal) +
+        ': ' + t.d.jumlah + ' laporan</title></circle>' +
+        '<text class="nilai-grafik" x="' + t.x.toFixed(1) + '" y="' +
+        (t.y - 11).toFixed(1) + '" text-anchor="middle">' + t.d.jumlah + '</text>' +
+        '<text x="' + t.x.toFixed(1) + '" y="' + (tinggi - 12) +
+        '" text-anchor="middle">' + fmtTanggalPendek(t.d.tanggal) + '</text>';
+    }).join('');
+    return '<svg class="grafik" viewBox="0 0 ' + lebar + ' ' + tinggi +
+      '" role="img" aria-label="Grafik tren laporan masuk 7 hari terakhir">' +
+      grid + '<path class="area-tren" d="' + area + '"/>' +
+      '<path class="garis-tren" d="' + garis + '"/>' + label + '</svg>';
+  }
+
+  var WARNA_STATUS = {
+    Menunggu: '#c0532b', Disetujui: '#17708c', Ditangani: '#5d4a7a',
+    Selesai: '#2e6b34', Ditolak: '#a83226', Dibatalkan: '#8a7f63'
+  };
+
+  function grafikDonat() {
+    var s = window.SIAGA.hitungStatistik(db);
+    var bagian = [
+      ['Menunggu', s.menunggu], ['Disetujui', s.disetujui],
+      ['Ditangani', s.ditangani], ['Selesai', s.selesai],
+      ['Ditolak', s.ditolak], ['Dibatalkan', s.dibatalkan]
+    ].filter(function (b) { return b[1] > 0; });
+    var total = bagian.reduce(function (t, b) { return t + b[1]; }, 0) || 1;
+    var r = 62, keliling = 2 * Math.PI * r, mulai = 0;
+    var lingkaran = bagian.map(function (b) {
+      var panjang = (b[1] / total) * keliling;
+      var segmen = '<circle cx="90" cy="90" r="' + r + '" fill="none" stroke="' +
+        WARNA_STATUS[b[0]] + '" stroke-width="30" stroke-dasharray="' +
+        Math.max(0, panjang - 2).toFixed(1) + ' ' + keliling.toFixed(1) +
+        '" stroke-dashoffset="' + (-mulai).toFixed(1) +
+        '" transform="rotate(-90 90 90)"><title>' + b[0] + ': ' + b[1] +
+        ' laporan</title></circle>';
+      mulai += panjang;
+      return segmen;
+    }).join('');
+    var legenda = bagian.map(function (b) {
+      return '<span class="butir"><span class="kotak" style="background:' +
+        WARNA_STATUS[b[0]] + '"></span>' + b[0] + ' <b>' + b[1] + '</b></span>';
+    }).join('');
+    return '<div class="donat-bungkus">' +
+      '<svg class="grafik" style="width:180px;flex:none" viewBox="0 0 180 180" ' +
+        'role="img" aria-label="Donat komposisi status laporan">' + lingkaran +
+        '<text class="donat-tengah" x="90" y="92" text-anchor="middle">' + total + '</text>' +
+        '<text class="donat-tengah-kecil" x="90" y="112" text-anchor="middle">laporan</text>' +
+      '</svg><div class="legenda" style="flex-direction:column;gap:9px;margin-top:0">' +
+      legenda + '</div></div>';
+  }
+
+  function grafikBatangPerDusun(daftarDistribusi) {
+    var perDusun = {};
+    daftarDistribusi.forEach(function (d) {
+      var l = cariLaporan(d.laporanId);
+      if (!l) return;
+      perDusun[l.dusun] = (perDusun[l.dusun] || 0) + (Number(d.volumeLiter) || 0);
+    });
+    var butir = Object.keys(perDusun).map(function (dusun) {
+      return { dusun: dusun, volume: perDusun[dusun] };
+    }).sort(function (a, b) { return b.volume - a.volume; });
+    if (!butir.length) {
+      return kosongHtml('Belum ada yang tersalurkan',
+        'Pada saringan ini belum ada penyaluran selesai, jadi grafiknya masih kosong.');
+    }
+    var maks = Math.max.apply(null, butir.map(function (b) { return b.volume; }));
+    var lebar = 560, tinggiBaris = 44, tinggi = butir.length * tinggiBaris + 16;
+    var batang = butir.map(function (b, i) {
+      var y = 10 + i * tinggiBaris;
+      var w = Math.max(6, (b.volume / maks) * 300);
+      return '<text x="0" y="' + (y + 15) + '">' + esc(b.dusun.replace('Dusun ', '')) + '</text>' +
+        '<rect class="batang" x="118" y="' + y + '" width="' + w.toFixed(1) +
+        '" height="20"><title>' + esc(b.dusun) + ': ' + fmtAngka(b.volume) +
+        ' liter</title></rect>' +
+        '<text class="nilai-grafik" x="' + (126 + w).toFixed(1) + '" y="' + (y + 15) +
+        '">' + fmtAngka(b.volume) + ' L</text>';
+    }).join('');
+    return '<svg class="grafik" viewBox="0 0 ' + lebar + ' ' + tinggi +
+      '" role="img" aria-label="Grafik batang volume tersalurkan per dusun">' +
+      batang + '</svg>';
+  }
+
+  /* Peta skematik dusun Desa Ban (bukan peta geografis persis). */
+  var POSISI_DUSUN = [
+    { nama: 'Dusun Ban', x: 285, y: 205 },
+    { nama: 'Dusun Pengalusan', x: 150, y: 120 },
+    { nama: 'Dusun Temakung', x: 420, y: 110 },
+    { nama: 'Dusun Manikaji', x: 470, y: 235 },
+    { nama: 'Dusun Panek', x: 205, y: 285 },
+    { nama: 'Dusun Cegi', x: 355, y: 320 },
+    { nama: 'Dusun Belong', x: 95, y: 225 }
+  ];
+
+  function petaDusun() {
+    var kontur = '';
+    for (var i = 0; i < 6; i++) {
+      var y = 40 + i * 58;
+      kontur += '<path class="kontur-peta" d="M-10 ' + y +
+        ' C 140 ' + (y - 34) + ', 300 ' + (y + 30) + ', 570 ' + (y - 22) + '"/>';
+    }
+    var titik = POSISI_DUSUN.map(function (p) {
+      var jumlah = db.laporan.filter(function (l) {
+        return l.wilayah === 'Desa Ban' && l.dusun === p.nama &&
+          l.status !== 'Dibatalkan';
+      }).length;
+      var aktif = dusunDasbor === p.nama;
+      return '<g class="titik-dusun' + (aktif ? ' aktif' : '') +
+        '" data-aksi="saring-dusun" data-dusun="' + esc(p.nama) +
+        '" tabindex="0" role="button" aria-label="Saring laporan ' + esc(p.nama) + '">' +
+        '<circle class="lingkaran" cx="' + p.x + '" cy="' + p.y + '" r="21"/>' +
+        '<text class="jumlah" x="' + p.x + '" y="' + (p.y + 5) + '">' + jumlah + '</text>' +
+        '<text class="nama-dusun" x="' + p.x + '" y="' + (p.y + 40) +
+        '" text-anchor="middle">' + esc(p.nama.replace('Dusun ', '')) + '</text></g>';
+    }).join('');
+    return '<svg class="peta-dusun" viewBox="0 0 560 380" role="img" ' +
+      'aria-label="Peta skematik dusun-dusun Desa Ban, angka menunjukkan jumlah laporan">' +
+      kontur +
+      '<path class="sungai" d="M40 -5 C 120 90, 90 210, 180 300 S 300 370, 330 390"/>' +
+      '<path class="jalan" d="M-5 250 C 150 220, 320 250, 565 190"/>' +
+      '<text class="label-peta" x="18" y="30">Gunung Agung</text>' +
+      '<text class="label-peta" x="428" y="368">Ke arah Kubu</text>' +
+      '<text class="label-peta" x="238" y="188">Balai desa</text>' +
+      titik + '</svg>' +
+      '<p class="bantuan" style="color:var(--tinta-redup);font-size:13.5px">' +
+      'Skema dusun Desa Ban. Angka di lingkaran adalah jumlah laporan; ' +
+      'klik dusun untuk menyaring daftar di bawah.' +
+      (dusunDasbor
+        ? ' <button type="button" class="btn btn-garis btn-kecil" ' +
+          'data-aksi="saring-dusun" data-dusun="">Tampilkan semua dusun</button>'
+        : '') + '</p>';
+  }
+
+  /* ---------------- Dasbor petugas ---------------- */
+
+  function stripKpi(s) {
+    function sel(nilai, label, sorot) {
+      return '<div class="sel-kpi' + (sorot ? ' sorot' : '') + '">' +
+        '<div class="nilai">' + nilai + '</div>' +
+        '<div class="label">' + esc(label) + '</div></div>';
+    }
+    return '<div class="strip-kpi">' +
+      sel(fmtAngka(s.total), 'Laporan masuk') +
+      sel(fmtAngka(s.menunggu), 'Menunggu verifikasi') +
+      sel(fmtAngka(s.disetujui), 'Disetujui') +
+      sel(fmtAngka(s.ditangani), 'Sedang ditangani') +
+      sel(fmtAngka(s.selesai), 'Selesai') +
+      sel(fmtAngka(s.airTercatat) + ' <small>L</small>', 'Air tercatat', true) +
     '</div>';
   }
 
   function tampilanDasbor(user) {
     var s = window.SIAGA.hitungStatistik(db);
 
-    var terbaru = urutTerbaru(db.laporan.filter(function (l) {
-      return l.wilayah === 'Desa Ban';
-    })).slice(0, 4);
-
-    var perluDiperiksa = db.laporan
+    var antreanPrioritas = db.laporan
       .filter(function (l) { return l.status === 'Menunggu'; })
-      .sort(function (a, b) { return skor(b).total - skor(a).total; })
-      .slice(0, 3);
-    var listPeriksa = perluDiperiksa.length
-      ? perluDiperiksa.map(function (l) {
-          return '<a class="list-item" href="#/verifikasi/' + esc(l.id) + '" style="display:flex">' +
-            '<span class="utama"><span class="baris1">' + esc(l.id) + ' &middot; ' + esc(l.wilayah) + '</span><br>' +
+      .sort(function (a, b) {
+        var beda = skor(b).total - skor(a).total;
+        return beda !== 0 ? beda : (a.tanggal < b.tanggal ? -1 : 1);
+      })
+      .slice(0, 5);
+    var listPrioritas = antreanPrioritas.length
+      ? antreanPrioritas.map(function (l) {
+          var sk = skor(l);
+          return '<a class="butir-antrean" href="#/verifikasi/' + esc(l.id) + '">' +
+            '<span class="skor-antrean">' + sk.total + '<small>/ 12 poin</small></span>' +
+            '<span class="utama"><span class="baris1">' + esc(l.id) + ' &middot; ' +
+              esc(l.dusun) + ', ' + esc(l.wilayah) + '</span><br>' +
             '<span class="baris2">' + l.keluarga + ' keluarga &middot; ' +
-            fmtAngka(l.kebutuhanLiter) + ' liter &middot; Menunggu verifikasi</span></span>' +
-            badgeStatus(l.status) + '<span class="chevron">&rsaquo;</span></a>';
+              fmtAngka(l.kebutuhanLiter) + ' liter &middot; air ' +
+              esc(l.kondisi.toLowerCase()) + ' &middot; prioritas ' +
+              esc(sk.label.toLowerCase()) + '</span></span>' +
+            badgeStatus(l.status) + '</a>';
         }).join('')
-      : '<div class="kosong">Tidak ada laporan yang menunggu verifikasi.</div>';
+      : kosongHtml('Antrean bersih', 'Tidak ada laporan yang menunggu pemeriksaan.');
 
     var terjadwal = db.distribusi
       .filter(function (d) { return d.status === 'Terjadwal'; })
       .sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; });
-    var listBerikutnya = terjadwal.length
+    var listJadwal = terjadwal.length
       ? terjadwal.map(function (d) {
           var l = cariLaporan(d.laporanId);
-          return '<a class="list-item" href="#/distribusi/' + esc(d.laporanId) + '" style="display:flex">' +
+          return '<a class="butir-antrean" href="#/distribusi/' + esc(d.laporanId) + '">' +
+            '<span class="skor-antrean" style="font-size:19px;padding-top:4px">' +
+              fmtTanggalPendek(d.tanggal) + '<small>jadwal</small></span>' +
             '<span class="utama"><span class="baris1">' + esc(d.laporanId) + ' &middot; ' +
-            fmtTanggal(d.tanggal) + '</span><br>' +
+              esc(l ? l.dusun : '-') + '</span><br>' +
             '<span class="baris2">' + (l ? l.keluarga + ' keluarga &middot; ' : '') +
-            fmtAngka(d.volumeLiter) + ' liter &middot; Terjadwal</span></span>' +
-            badgeStatus('Terjadwal') + '<span class="chevron">&rsaquo;</span></a>';
+              fmtAngka(d.volumeLiter) + ' liter &middot; ' + esc(d.petugas) + '</span></span>' +
+            badgeStatus('Terjadwal') + '</a>';
         }).join('')
-      : '<div class="kosong">Belum ada penyaluran terjadwal.</div>';
+      : kosongHtml('Belum ada jadwal', 'Belum ada tangki yang dijadwalkan berangkat.');
 
-    var isi = kepalaHalaman('RUANG PETUGAS / DATA SIMULASI', 'Dasbor petugas',
-        'Desa Ban, Karangasem · Ringkasan 1–9 Desember 2026') +
-      gridStatistik(s) +
-      '<section class="kartu"><h2 class="kartu-judul">Laporan terbaru</h2>' +
-        tabelLaporan(terbaru, true) +
-      '</section>' +
-      '<div class="duo-sama jarak-atas">' +
-        '<section class="kartu"><h2 class="kartu-judul">Perlu diperiksa</h2>' +
-          listPeriksa +
-          '<p class="jarak-atas"><a href="#/verifikasi">Lihat semua antrean verifikasi &rarr;</a></p>' +
+    var daftarDusun = urutTerbaru(db.laporan.filter(function (l) {
+      return l.wilayah === 'Desa Ban' &&
+        (!dusunDasbor || l.dusun === dusunDasbor);
+    })).slice(0, 6);
+
+    var isi = kepalaHalaman('Ruang petugas / dasbor posko', 'Dasbor petugas',
+        'Desa Ban, Karangasem · ringkasan catatan sampai ' +
+        fmtTanggal(tanggalAcuanSkor()) + '.') +
+      stripKpi(s) +
+      '<div class="duo-sama">' +
+        '<section class="kartu"><h2 class="kartu-judul">Laporan masuk 7 hari terakhir</h2>' +
+          '<p class="kartu-sub">Jumlah pengajuan per hari. Kemarau belum menunjukkan ' +
+            'tanda melandai.</p>' + grafikTren() + '</section>' +
+        '<section class="kartu"><h2 class="kartu-judul">Komposisi status</h2>' +
+          '<p class="kartu-sub">Sebaran seluruh laporan di buku catatan posko.</p>' +
+          grafikDonat() + '</section>' +
+      '</div>' +
+      '<div class="duo jarak-atas">' +
+        '<section class="kartu"><h2 class="kartu-judul">Peta dusun Desa Ban</h2>' +
+          '<p class="kartu-sub">Klik dusun untuk melihat laporannya saja.</p>' +
+          petaDusun() +
+          '<h2 class="kartu-judul jarak-atas">' +
+            (dusunDasbor ? 'Laporan ' + esc(dusunDasbor) : 'Laporan terbaru Desa Ban') +
+            '</h2>' +
+          tabelLaporan(daftarDusun, true, user) +
         '</section>' +
-        '<section class="kartu"><h2 class="kartu-judul">Penyaluran berikutnya</h2>' +
-          listBerikutnya +
-          '<p class="jarak-atas"><a href="#/distribusi">Catat penyaluran &rarr;</a></p>' +
-        '</section>' +
+        '<div>' +
+          '<section class="kartu"><h2 class="kartu-judul">Antrean prioritas</h2>' +
+            '<p class="kartu-sub">Menunggu verifikasi, diurutkan dari skor tertinggi.</p>' +
+            listPrioritas +
+            '<p class="jarak-atas"><a href="#/verifikasi">Buka meja verifikasi ' +
+              ikon('panah') + '</a></p></section>' +
+          '<section class="kartu jarak-atas"><h2 class="kartu-judul">Jadwal tangki terdekat</h2>' +
+            '<p class="kartu-sub">Penyaluran yang sudah dijanjikan ke warga.</p>' +
+            listJadwal +
+            '<p class="jarak-atas"><a href="#/distribusi">Atur distribusi ' +
+              ikon('panah') + '</a></p></section>' +
+        '</div>' +
       '</div>';
 
     app.innerHTML = kerangka(user, 'dasbor', isi);
   }
 
+  /* ---------------- Verifikasi ---------------- */
+
   function tampilanVerifikasi(user, idTerpilih) {
-    var antreanMenunggu = db.laporan
+    var menunggu = db.laporan
       .filter(function (l) { return l.status === 'Menunggu'; })
       .sort(function (a, b) {
-        var selisih = skor(b).total - skor(a).total;
-        return selisih !== 0 ? selisih : (a.tanggal < b.tanggal ? 1 : -1);
+        var beda = skor(b).total - skor(a).total;
+        return beda !== 0 ? beda : (a.tanggal < b.tanggal ? -1 : 1);
       });
+    var diputuskan = db.riwayat
+      .filter(function (r) {
+        return r.judul === 'Laporan disetujui' || r.judul === 'Laporan ditolak';
+      })
+      .sort(function (a, b) {
+        if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
+        return b.id - a.id;
+      })
+      .slice(0, 6);
 
-    var kepala = kepalaHalaman('RUANG PETUGAS / DATA SIMULASI', 'Verifikasi laporan',
-      'Periksa pengajuan dan tentukan keputusan verifikasi.');
+    var kepala = kepalaHalaman('Ruang petugas / meja verifikasi', 'Verifikasi laporan',
+      'Periksa pengajuan warga dan tentukan keputusannya. Skor hanya membantu urutan.');
 
-    if (!antreanMenunggu.length) {
-      app.innerHTML = kerangka(user, 'verifikasi', kepala +
-        '<section class="kartu"><div class="kosong"><span class="ikon">&#9989;</span>' +
-        'Tidak ada laporan yang menunggu verifikasi.</div></section>');
+    var segmen = '<div class="toolbar tanpa-cetak"><div class="segmen" role="group" ' +
+      'aria-label="Saring antrean verifikasi">' +
+      [['semua', 'Semua'], ['menunggu', 'Menunggu (' + menunggu.length + ')'],
+       ['diputuskan', 'Sudah diputuskan']].map(function (o) {
+        return '<button type="button" data-aksi="saring-verifikasi" data-nilai="' + o[0] + '"' +
+          (saringVerifikasi === o[0] ? ' class="aktif"' : '') + '>' + o[1] + '</button>';
+      }).join('') + '</div></div>';
+
+    var riwayatKeputusan = '<section class="kartu jarak-atas">' +
+      '<h2 class="kartu-judul">Keputusan terakhir</h2>' +
+      '<p class="kartu-sub">Jejak persetujuan dan penolakan paling baru.</p>' +
+      (diputuskan.length
+        ? diputuskan.map(function (r) {
+            var l = cariLaporan(r.laporanId);
+            return '<a class="butir-antrean" href="#/detail/' + esc(r.laporanId) + '">' +
+              '<span class="skor-antrean" style="font-size:17px;padding-top:5px">' +
+                fmtTanggalPendek(r.tanggal) + '<small>keputusan</small></span>' +
+              '<span class="utama"><span class="baris1">' + esc(r.laporanId) + ' &middot; ' +
+                esc(r.judul) + '</span><br>' +
+              '<span class="baris2">' + esc(l ? l.dusun + ', ' + l.wilayah + ' &middot; ' : '') +
+                esc(r.keterangan) + '</span></span>' +
+              (l ? badgeStatus(l.status) : '') + '</a>';
+          }).join('')
+        : kosongHtml('Belum ada keputusan', 'Persetujuan dan penolakan akan tercatat di sini.')) +
+      '</section>';
+
+    if (saringVerifikasi === 'diputuskan') {
+      app.innerHTML = kerangka(user, 'verifikasi', kepala + segmen + riwayatKeputusan);
+      return;
+    }
+
+    if (!menunggu.length) {
+      app.innerHTML = kerangka(user, 'verifikasi', kepala + segmen +
+        '<section class="kartu">' +
+        kosongHtml('Meja verifikasi bersih',
+          'Semua laporan sudah diperiksa. Warga yang melapor berikutnya akan muncul di sini.') +
+        '</section>' + riwayatKeputusan);
       return;
     }
 
     var terpilih = null;
-    antreanMenunggu.forEach(function (l) { if (l.id === idTerpilih) terpilih = l; });
-    if (!terpilih) terpilih = antreanMenunggu[0];
-
+    menunggu.forEach(function (l) { if (l.id === idTerpilih) terpilih = l; });
+    if (!terpilih) terpilih = menunggu[0];
     var s = skor(terpilih);
     var persen = Math.round(s.total / 12 * 100);
 
-    // Antrean penanganan: laporan aktif terbaru (Menunggu/Disetujui/Ditangani).
-    var antrean = urutTerbaru(db.laporan.filter(function (l) {
-      return ['Menunggu', 'Disetujui', 'Ditangani'].indexOf(l.status) !== -1;
-    })).slice(0, 3);
-
-    var barisAntrean = antrean.map(function (l) {
-      return '<tr' + (l.id === terpilih.id ? ' style="background:#e3f1fb"' : '') + '>' +
+    var barisAntrean = menunggu.map(function (l) {
+      var sk = skor(l);
+      return '<tr' + (l.id === terpilih.id ? ' class="terpilih"' : '') + '>' +
         '<td class="id-laporan">' + esc(l.id) + '</td>' +
-        '<td>' + esc(l.wilayah) + '</td>' +
+        '<td>' + esc(l.dusun) + '<br><small>' + esc(l.wilayah) + '</small></td>' +
         '<td>' + fmtTanggalSingkat(l.tanggal) + '</td>' +
         '<td>' + l.keluarga + ' keluarga</td>' +
-        '<td>' + fmtAngka(l.kebutuhanLiter) + ' L</td>' +
-        '<td>' + badgeStatus(l.status) + '</td>' +
-        '<td>' + (l.status === 'Menunggu'
-          ? '<a href="#/verifikasi/' + esc(l.id) + '">Periksa</a> &middot; '
-          : '') +
-        '<a href="#/detail/' + esc(l.id) + '">Rincian</a></td></tr>';
+        '<td><b>' + fmtAngka(l.kebutuhanLiter) + ' L</b></td>' +
+        '<td><span class="mono"><b>' + sk.total + '</b>/12</span> ' +
+          '<span class="badge badge-' + sk.label.toLowerCase() + '">' + sk.label + '</span></td>' +
+        '<td><span class="aksi-tabel">' +
+          '<a href="#/verifikasi/' + esc(l.id) + '">Periksa</a>' +
+          '<a href="#/detail/' + esc(l.id) + '">Rincian</a></span></td></tr>';
+    }).join('');
+    var listAntrean = menunggu.map(function (l) {
+      var sk = skor(l);
+      return '<a class="list-item" href="#/verifikasi/' + esc(l.id) + '">' +
+        '<span class="utama"><span class="baris1"><span class="mono">' + esc(l.id) +
+          '</span> &middot; ' + esc(l.dusun) + '</span><br>' +
+        '<span class="baris2">Skor ' + sk.total + '/12 &middot; ' + l.keluarga +
+          ' keluarga &middot; ' + fmtAngka(l.kebutuhanLiter) + ' L</span></span>' +
+        '<span class="badge badge-' + sk.label.toLowerCase() + '">' + sk.label + '</span></a>';
     }).join('');
 
-    var listAntrean = antrean.map(function (l) {
-      return '<a class="list-item" href="' +
-        (l.status === 'Menunggu' ? '#/verifikasi/' : '#/detail/') + esc(l.id) + '">' +
-        '<span class="utama"><span class="baris1">' + esc(l.id) + ' &middot; ' + esc(l.wilayah) + '</span><br>' +
-        '<span class="baris2">' + fmtTanggalSingkat(l.tanggal) + ' &middot; ' +
-        fmtAngka(l.kebutuhanLiter) + ' L</span></span>' +
-        badgeStatus(l.status) + '<span class="chevron">&rsaquo;</span></a>';
-    }).join('');
-
-    var isi = kepala +
+    var isi = kepala + segmen +
       '<div class="duo">' +
         '<section class="kartu">' +
           '<div class="judul-badge"><h2 class="kartu-judul">' + esc(terpilih.id) +
-            ' &middot; ' + esc(terpilih.wilayah) + '</h2>' + badgeStatus(terpilih.status) + '</div>' +
+            ' &middot; ' + esc(terpilih.dusun) + '</h2>' + badgeStatus(terpilih.status) + '</div>' +
           '<dl class="rincian">' +
             '<div><dt>Tanggal diterima</dt><dd>' + fmtTanggalSingkat(terpilih.tanggal) + '</dd></div>' +
             '<div><dt>Keluarga terdampak</dt><dd>' + terpilih.keluarga + ' keluarga</dd></div>' +
             '<div><dt>Ketersediaan air</dt><dd>' + esc(terpilih.kondisi) + '</dd></div>' +
             '<div><dt>Perkiraan kebutuhan</dt><dd>' + fmtAngka(terpilih.kebutuhanLiter) + ' liter</dd></div>' +
-            '<div><dt>Pelapor</dt><dd>' + esc(terpilih.pelapor) + '</dd></div>' +
+            '<div><dt>Pelapor</dt><dd>' + esc(terpilih.pelapor) +
+              (terpilih.telepon ? '<br><span class="mono">' + esc(terpilih.telepon) + '</span>' : '') +
+              '</dd></div>' +
             '<div><dt>Alamat wilayah</dt><dd>' +
-              esc(terpilih.alamatWilayah || (terpilih.dusun + ', ' + terpilih.wilayah)) + '</dd></div>' +
+              esc(terpilih.alamatWilayah || (terpilih.dusun + ', ' + terpilih.wilayah)) +
+              '</dd></div>' +
           '</dl>' +
           '<p class="jarak-atas">' + esc(terpilih.deskripsi) + '</p>' +
-          '<div class="field jarak-atas"><label for="alasan-penolakan">Alasan penolakan (jika ditolak)</label>' +
-            '<input id="alasan-penolakan" name="alasan-penolakan" type="text" ' +
-              'placeholder="Tuliskan alasan penolakan"></div>' +
+          (terpilih.foto
+            ? '<img class="foto-laporan" src="' + terpilih.foto +
+              '" alt="Foto kondisi dari pelapor ' + esc(terpilih.id) + '">' +
+              '<div class="keterangan-foto">Foto kondisi terlampir &middot; ' +
+              esc(terpilih.id) + '</div>'
+            : '<div class="catatan"><b>Tanpa foto</b><br>Pelapor tidak melampirkan ' +
+              'foto kondisi. Pertimbangkan survei singkat sebelum memutuskan.</div>') +
+          '<div class="field jarak-atas"><label for="alasan-penolakan">' +
+            'Alasan penolakan (wajib jika ditolak)</label>' +
+            '<input id="alasan-penolakan" type="text" ' +
+              'placeholder="Tuliskan alasan yang bisa dipahami warga"></div>' +
           '<div class="aksi-dua">' +
-            '<button type="button" class="btn btn-merah-garis" data-aksi="tolak" data-id="' + esc(terpilih.id) + '">Tolak</button>' +
-            '<button type="button" class="btn btn-hijau" data-aksi="setujui" data-id="' + esc(terpilih.id) + '">Setujui</button>' +
+            '<button type="button" class="btn btn-merah-garis" data-aksi="tolak" data-id="' +
+              esc(terpilih.id) + '">Tolak laporan</button>' +
+            '<button type="button" class="btn btn-hijau" data-aksi="setujui" data-id="' +
+              esc(terpilih.id) + '">Setujui laporan</button>' +
           '</div>' +
         '</section>' +
         '<aside class="kartu">' +
           '<div class="judul-badge"><h2 class="kartu-judul">Rekomendasi prioritas</h2>' +
             '<span class="badge badge-' + s.label.toLowerCase() + '">' + s.label + '</span></div>' +
-          '<p class="kartu-sub">Skor simulasi: ' + s.total + ' / 12</p>' +
+          '<p class="kartu-sub">Skor simulasi untuk ' + esc(terpilih.id) + '</p>' +
           '<div class="skor-besar">' + s.total + ' <small>/ 12</small></div>' +
           '<div class="meteran"><div style="width:' + persen + '%"></div></div>' +
           '<ul class="rincian-skor">' +
-            '<li><span>Ketersediaan air</span><b>' + s.ketersediaan + ' poin</b></li>' +
-            '<li><span>Keluarga terdampak</span><b>' + s.keluarga + ' poin</b></li>' +
+            '<li><span>Ketersediaan air (' + esc(terpilih.kondisi) + ')</span><b>' +
+              s.ketersediaan + ' poin</b></li>' +
+            '<li><span>Keluarga terdampak (' + terpilih.keluarga + ')</span><b>' +
+              s.keluarga + ' poin</b></li>' +
             '<li><span>Lama menunggu</span><b>' + s.lamaMenunggu + ' poin</b></li>' +
           '</ul>' +
           '<div class="catatan"><b>Keputusan tetap pada petugas</b><br>' +
-            'Skor hanya membantu menyusun urutan penanganan.</div>' +
+            'Skor hanya membantu menyusun urutan penanganan, bukan menggantikan ' +
+            'pengetahuan lapangan.</div>' +
         '</aside>' +
       '</div>' +
       '<section class="kartu jarak-atas">' +
         '<h2 class="kartu-judul">Antrean penanganan</h2>' +
+        '<p class="kartu-sub">' + menunggu.length +
+          ' laporan menunggu, diurutkan dari skor prioritas tertinggi.</p>' +
         '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
-          '<th>ID laporan</th><th>Wilayah</th><th>Tanggal</th><th>Keluarga</th>' +
-          '<th>Kebutuhan</th><th>Status</th><th>Aksi</th>' +
+          '<th>ID laporan</th><th>Dusun / wilayah</th><th>Tanggal</th><th>Keluarga</th>' +
+          '<th>Kebutuhan</th><th>Skor</th><th>Aksi</th>' +
         '</tr></thead><tbody>' + barisAntrean + '</tbody></table></div>' +
         '<div class="list-mobile">' + listAntrean + '</div>' +
-      '</section>';
+      '</section>' +
+      (saringVerifikasi === 'semua' ? riwayatKeputusan : '');
 
     app.innerHTML = kerangka(user, 'verifikasi', isi);
+  }
+
+  /* ---------------- Distribusi & stok tangki ---------------- */
+
+  function panelStok() {
+    var stok = db.stok;
+    var persen = stok.kapasitas
+      ? Math.max(0, Math.min(100, Math.round(stok.sisa / stok.kapasitas * 100))) : 0;
+    return '<section class="kartu"><h2 class="kartu-judul">Stok tangki posko</h2>' +
+      '<p class="kartu-sub">Air siap angkut di tandon posko. Berkurang setiap ' +
+        'penyaluran selesai, bertambah saat diisi ulang dari sumber.</p>' +
+      '<div class="stok-visual' + (persen < 25 ? ' rendah' : '') + '">' +
+        '<div class="isi-stok" style="width:' + persen + '%"></div></div>' +
+      '<div class="stok-angka"><span>Sisa <b>' + fmtAngka(stok.sisa) + ' L</b></span>' +
+        '<span>' + persen + '% dari kapasitas ' + fmtAngka(stok.kapasitas) + ' L</span></div>' +
+      (persen < 25
+        ? '<div class="catatan"><b>Stok menipis</b><br>Jadwalkan pengisian ulang ' +
+          'sebelum tangki berikutnya berangkat.</div>' : '') +
+      '<form id="form-isi-stok" novalidate><div class="toolbar jarak-atas" style="margin-bottom:0">' +
+        '<div class="field tumbuh"><label for="isi-stok-liter">Isi ulang (liter)</label>' +
+          '<input id="isi-stok-liter" type="number" min="50" step="50" ' +
+            'placeholder="Contoh: 5000"></div>' +
+        '<button type="submit" class="btn btn-tinta">Isi ulang tangki</button>' +
+      '</div></form></section>';
   }
 
   function tampilanDistribusi(user, idTerpilih) {
     var siapSalur = db.laporan.filter(function (l) {
       return l.status === 'Disetujui' || l.status === 'Ditangani';
     });
-    // Laporan dengan penyaluran terjadwal tampil paling atas (SA-026 di seed).
     siapSalur.sort(function (a, b) {
       var ta = penyaluranTerjadwal(a.id) ? 0 : 1;
       var tb = penyaluranTerjadwal(b.id) ? 0 : 1;
@@ -809,301 +1584,304 @@
       return a.tanggal < b.tanggal ? 1 : -1;
     });
 
+    var catatanEdit = null;
+    if (editDistribusiId) {
+      db.distribusi.forEach(function (d) {
+        if (d.id === editDistribusiId) catatanEdit = d;
+      });
+      if (!catatanEdit) editDistribusiId = null;
+    }
+
     var terpilih = null;
-    siapSalur.forEach(function (l) { if (l.id === idTerpilih) terpilih = l; });
+    var idCari = catatanEdit ? catatanEdit.laporanId : idTerpilih;
+    siapSalur.forEach(function (l) { if (l.id === idCari) terpilih = l; });
+    if (!terpilih && catatanEdit) terpilih = cariLaporan(catatanEdit.laporanId);
     if (!terpilih && siapSalur.length) terpilih = siapSalur[0];
 
     var terjadwalTerpilih = terpilih ? penyaluranTerjadwal(terpilih.id) : null;
+    var sumberNilai = catatanEdit || terjadwalTerpilih;
     var nilaiAwal = {
-      tanggal: terjadwalTerpilih ? terjadwalTerpilih.tanggal : hariIni(),
-      volume: terjadwalTerpilih ? terjadwalTerpilih.volumeLiter
+      tanggal: sumberNilai ? sumberNilai.tanggal : hariIni(),
+      volume: sumberNilai ? sumberNilai.volumeLiter
         : (terpilih ? terpilih.kebutuhanLiter : ''),
-      petugas: terjadwalTerpilih ? terjadwalTerpilih.petugas : 'Petugas Desa Ban',
-      status: terjadwalTerpilih ? 'Terjadwal' : 'Terjadwal'
+      petugas: sumberNilai ? sumberNilai.petugas : 'Petugas Desa Ban',
+      status: sumberNilai ? sumberNilai.status : 'Terjadwal'
     };
 
     var opsiLaporan = siapSalur.map(function (l) {
       return '<option value="' + esc(l.id) + '"' +
         (terpilih && l.id === terpilih.id ? ' selected' : '') + '>' +
-        esc(l.id) + ' &middot; ' + esc(l.wilayah) + '</option>';
+        esc(l.id) + ' &middot; ' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</option>';
     }).join('');
+    if (catatanEdit && terpilih && siapSalur.indexOf(terpilih) === -1) {
+      opsiLaporan = '<option value="' + esc(terpilih.id) + '" selected>' +
+        esc(terpilih.id) + ' &middot; ' + esc(terpilih.dusun) + ', ' +
+        esc(terpilih.wilayah) + '</option>' + opsiLaporan;
+    }
 
     var riwayatSalur = db.distribusi.slice().sort(function (a, b) {
       if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
       return b.id - a.id;
     });
+    var jadwalMendatang = riwayatSalur.filter(function (d) {
+      return d.status === 'Terjadwal';
+    }).sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; });
 
-    var barisRiwayat = riwayatSalur.map(function (d) {
+    function barisDistribusi(d, denganAksiSelesai) {
       var l = cariLaporan(d.laporanId);
+      var aksi = '<a href="#/detail/' + esc(d.laporanId) + '">Rincian</a>' +
+        '<button type="button" data-aksi="edit-distribusi" data-id="' + d.id + '">Ubah</button>' +
+        '<button type="button" class="bahaya" data-aksi="hapus-distribusi" data-id="' +
+          d.id + '">Hapus</button>';
+      if (denganAksiSelesai && d.status === 'Terjadwal') {
+        aksi = '<button type="button" data-aksi="selesaikan-distribusi" data-id="' +
+          d.id + '">Tandai selesai</button>' + aksi;
+      }
       return '<tr><td class="id-laporan">' + esc(d.laporanId) + '</td>' +
-        '<td>' + esc(l ? l.wilayah : '-') + '</td>' +
+        '<td>' + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? l.wilayah : '') +
+          '</small></td>' +
         '<td>' + fmtTanggalSingkat(d.tanggal) + '</td>' +
-        '<td>' + fmtAngka(d.volumeLiter) + ' L</td>' +
-        '<td>' + badgeStatus(d.status || 'Selesai') + '</td></tr>';
-    }).join('');
-
-    var listRiwayat = riwayatSalur.map(function (d) {
+        '<td><b>' + fmtAngka(d.volumeLiter) + ' L</b></td>' +
+        '<td>' + badgeStatus(d.status || 'Selesai') + '</td>' +
+        '<td><span class="aksi-tabel">' + aksi + '</span></td></tr>';
+    }
+    function listDistribusi(d) {
       var l = cariLaporan(d.laporanId);
-      return '<a class="list-item" href="#/detail/' + esc(d.laporanId) + '">' +
-        '<span class="utama"><span class="baris1">' + esc(d.laporanId) + ' &middot; ' +
-        fmtAngka(d.volumeLiter) + ' L</span><br>' +
+      return '<div class="list-item"><span class="utama">' +
+        '<span class="baris1"><span class="mono">' + esc(d.laporanId) + '</span> &middot; ' +
+          fmtAngka(d.volumeLiter) + ' L</span><br>' +
         '<span class="baris2">' + fmtTanggalSingkat(d.tanggal) + ' &middot; ' +
-        esc(l ? l.wilayah : '-') + '</span></span>' +
-        badgeStatus(d.status || 'Selesai') + '<span class="chevron">&rsaquo;</span></a>';
-    }).join('');
+          esc(l ? l.dusun : '-') + '</span><br>' +
+        '<span class="aksi-tabel">' +
+          (d.status === 'Terjadwal'
+            ? '<button type="button" data-aksi="selesaikan-distribusi" data-id="' +
+              d.id + '">Tandai selesai</button>' : '') +
+          '<button type="button" data-aksi="edit-distribusi" data-id="' + d.id + '">Ubah</button>' +
+          '<button type="button" class="bahaya" data-aksi="hapus-distribusi" data-id="' +
+            d.id + '">Hapus</button>' +
+        '</span></span>' + badgeStatus(d.status || 'Selesai') + '</div>';
+    }
 
-    var formHtml = siapSalur.length
+    var formHtml = (siapSalur.length || catatanEdit)
       ? '<div class="galat" id="galat"></div>' +
         '<form id="form-distribusi" novalidate>' +
-          '<div class="field"><label for="laporan">Laporan/penerima</label>' +
+          '<div class="field"><label for="laporan">Laporan / penerima</label>' +
             '<select id="laporan" name="laporan">' + opsiLaporan + '</select></div>' +
           '<div class="form-grid">' +
             '<div class="field"><label for="tanggal">Tanggal</label>' +
-              '<input id="tanggal" name="tanggal" type="date" value="' + nilaiAwal.tanggal + '" required></div>' +
+              '<input id="tanggal" type="date" value="' + nilaiAwal.tanggal + '" required></div>' +
             '<div class="field"><label for="volume">Volume (liter)</label>' +
-              '<input id="volume" name="volume" type="number" min="50" step="50" value="' +
+              '<input id="volume" type="number" min="50" step="50" value="' +
                 nilaiAwal.volume + '" required></div>' +
             '<div class="field"><label for="petugas">Petugas</label>' +
-              '<input id="petugas" name="petugas" type="text" value="' + esc(nilaiAwal.petugas) + '" required></div>' +
+              '<input id="petugas" type="text" value="' + esc(nilaiAwal.petugas) + '" required></div>' +
             '<div class="field"><label for="status-penyaluran">Status penyaluran</label>' +
-              '<select id="status-penyaluran" name="status-penyaluran">' +
+              '<select id="status-penyaluran">' +
                 opsiSelect(window.SIAGA.STATUS_PENYALURAN, nilaiAwal.status) +
               '</select></div>' +
           '</div>' +
-          '<button type="submit" class="btn btn-primer btn-lebar-mobile">Simpan penyaluran</button>' +
+          '<div class="aksi-dua">' +
+            (catatanEdit
+              ? '<button type="button" class="btn btn-garis" data-aksi="batal-edit-distribusi">Batal ubah</button>'
+              : '') +
+            '<button type="submit" class="btn btn-primer">' +
+              (catatanEdit ? 'Simpan perubahan' : 'Simpan penyaluran') + '</button>' +
+          '</div>' +
         '</form>'
-      : '<div class="kosong"><span class="ikon">&#128667;</span>' +
-        'Belum ada laporan berstatus Disetujui/Ditangani.<br>' +
-        '<a href="#/verifikasi">Verifikasi laporan dulu &rarr;</a></div>';
+      : kosongHtml('Belum ada yang siap disalurkan',
+          'Tidak ada laporan berstatus Disetujui atau Ditangani saat ini.',
+          '<a class="btn btn-primer" href="#/verifikasi">Verifikasi laporan dulu</a>');
 
-    var isi = kepalaHalaman('RUANG PETUGAS / DATA SIMULASI', 'Distribusi air',
-        'Catat rencana dan realisasi penyaluran bantuan.') +
-      '<div class="duo-balik">' +
-        '<section class="kartu"><h2 class="kartu-judul">Catat penyaluran</h2>' +
+    var isi = kepalaHalaman('Ruang petugas / distribusi', 'Distribusi air',
+        'Jadwalkan tangki, tandai realisasinya, dan jaga stok posko tetap tercatat.') +
+      panelStok() +
+      '<div class="duo-balik jarak-atas">' +
+        '<section class="kartu"><h2 class="kartu-judul">' +
+          (catatanEdit ? 'Ubah catatan penyaluran' : 'Catat penyaluran') + '</h2>' +
           formHtml +
           '<div class="catatan"><b>Pisahkan rencana dan realisasi</b><br>' +
-          'Volume terjadwal belum dihitung sebagai bantuan yang sudah disalurkan.</div>' +
+          'Volume terjadwal belum dihitung sebagai bantuan yang sudah disalurkan ' +
+          'dan belum mengurangi stok tangki.</div>' +
         '</section>' +
-        '<section class="kartu"><h2 class="kartu-judul">Riwayat penyaluran</h2>' +
-          '<p class="kartu-sub">' + riwayatSalur.length + ' catatan penyaluran.</p>' +
-          (riwayatSalur.length
-            ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
-              '<th>ID laporan</th><th>Wilayah</th><th>Tanggal</th><th>Volume</th><th>Status</th>' +
-              '</tr></thead><tbody>' + barisRiwayat + '</tbody></table></div>' +
-              '<div class="list-mobile">' + listRiwayat + '</div>'
-            : '<div class="kosong">Belum ada penyaluran tercatat.</div>') +
-        '</section>' +
+        '<div>' +
+          '<section class="kartu"><h2 class="kartu-judul">Jadwal mendatang</h2>' +
+            '<p class="kartu-sub">Tangki yang sudah dijanjikan. Tandai selesai ' +
+              'begitu air benar-benar turun.</p>' +
+            (jadwalMendatang.length
+              ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+                '<th>ID</th><th>Dusun</th><th>Tanggal</th><th>Volume</th><th>Status</th><th>Aksi</th>' +
+                '</tr></thead><tbody>' +
+                jadwalMendatang.map(function (d) { return barisDistribusi(d, true); }).join('') +
+                '</tbody></table></div>' +
+                '<div class="list-mobile">' +
+                jadwalMendatang.map(listDistribusi).join('') + '</div>'
+              : kosongHtml('Tidak ada jadwal', 'Belum ada tangki yang dijadwalkan berangkat.')) +
+          '</section>' +
+          '<section class="kartu jarak-atas"><h2 class="kartu-judul">Riwayat penyaluran</h2>' +
+            '<p class="kartu-sub">' + riwayatSalur.length + ' catatan di buku posko.</p>' +
+            (riwayatSalur.length
+              ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+                '<th>ID</th><th>Dusun</th><th>Tanggal</th><th>Volume</th><th>Status</th><th>Aksi</th>' +
+                '</tr></thead><tbody>' +
+                riwayatSalur.map(function (d) { return barisDistribusi(d, false); }).join('') +
+                '</tbody></table></div>' +
+                '<div class="list-mobile">' +
+                riwayatSalur.map(listDistribusi).join('') + '</div>'
+              : kosongHtml('Buku masih kosong', 'Belum ada penyaluran tercatat.')) +
+          '</section>' +
+        '</div>' +
       '</div>';
 
     app.innerHTML = kerangka(user, 'distribusi', isi);
-
-    var selectLaporan = document.getElementById('laporan');
-    if (selectLaporan) {
-      selectLaporan.addEventListener('change', function () {
-        var l = cariLaporan(selectLaporan.value);
-        if (!l) return;
-        var terjadwal = penyaluranTerjadwal(l.id);
-        document.getElementById('tanggal').value = terjadwal ? terjadwal.tanggal : hariIni();
-        document.getElementById('volume').value = terjadwal ? terjadwal.volumeLiter : l.kebutuhanLiter;
-        document.getElementById('petugas').value = terjadwal ? terjadwal.petugas : 'Petugas Desa Ban';
-        document.getElementById('status-penyaluran').value = 'Terjadwal';
-      });
-    }
-
-    var form = document.getElementById('form-distribusi');
-    if (form) {
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var laporanId = document.getElementById('laporan').value;
-        var tanggal = document.getElementById('tanggal').value || hariIni();
-        var volume = Number(document.getElementById('volume').value);
-        var petugas = document.getElementById('petugas').value.trim() || 'Petugas Desa Ban';
-        var statusPenyaluran = document.getElementById('status-penyaluran').value;
-        var galat = document.getElementById('galat');
-        var laporan = cariLaporan(laporanId);
-
-        if (!laporan || !(volume >= 50)) {
-          galat.textContent = 'Pilih laporan dan isi volume minimal 50 liter.';
-          galat.classList.add('tampil');
-          return;
-        }
-
-        // Jadwal yang sudah ada diperbarui (realisasi), bukan diduplikasi.
-        var catatan = penyaluranTerjadwal(laporanId);
-        if (catatan) {
-          catatan.tanggal = tanggal;
-          catatan.volumeLiter = volume;
-          catatan.petugas = petugas;
-          catatan.status = statusPenyaluran;
-        } else {
-          var idBaru = db.distribusi.reduce(function (maks, d) { return Math.max(maks, d.id); }, 0) + 1;
-          db.distribusi.push({
-            id: idBaru, laporanId: laporanId, tanggal: tanggal,
-            volumeLiter: volume, petugas: petugas, status: statusPenyaluran,
-            catatan: statusPenyaluran === 'Terjadwal'
-              ? 'Rencana penyaluran air bersih ke ' + laporan.wilayah + '.'
-              : 'Penyaluran air bersih ke ' + laporan.wilayah + '.'
-          });
-        }
-
-        laporan.status = statusPenyaluran === 'Selesai' ? 'Selesai' : 'Ditangani';
-        if (statusPenyaluran === 'Terjadwal') {
-          tambahRiwayat(laporanId, 'Distribusi dijadwalkan',
-            'Rencana penyaluran ' + fmtTanggalSingkat(tanggal) + '.');
-        } else {
-          tambahRiwayat(laporanId, 'Penyaluran selesai',
-            fmtAngka(volume) + ' liter air bersih disalurkan ke ' + laporan.wilayah + '.');
-        }
-        simpanDb(db);
-
-        var judulDialog = statusPenyaluran === 'Terjadwal'
-          ? 'Jadwal penyaluran dicatat' : 'Penyaluran dicatat';
-        var pesanDialog = statusPenyaluran === 'Terjadwal'
-          ? 'Penyaluran ' + laporanId + ' sebesar ' + fmtAngka(volume) +
-            ' liter dijadwalkan pada ' + fmtTanggal(tanggal) + '.'
-          : 'Penyaluran ' + laporanId + ' sebesar ' + fmtAngka(volume) +
-            ' liter telah disalurkan pada ' + fmtTanggal(tanggal) + '.';
-        infoDialog(judulDialog, pesanDialog).then(function () { render(); });
-      });
-    }
   }
 
   /* ---------------- Rekapitulasi ---------------- */
 
-  // Filter awal persis desain: Periode 1–9 Des 2026, Wilayah Desa Ban.
-  var filterPeriode = '2026-12-01_2026-12-09';
-  var filterWilayah = 'Desa Ban';
-
-  function cocokPeriode(tanggal) {
-    if (filterPeriode === 'semua') return true;
-    if (filterPeriode.indexOf('_') !== -1) {
-      var p = filterPeriode.split('_');
-      return tanggal >= p[0] && tanggal <= p[1];
-    }
-    return tanggal.slice(0, 7) === filterPeriode;
-  }
-
-  function tampilanRekap(user) {
-    var bulanTersedia = [];
-    db.distribusi.forEach(function (d) {
-      var kunci = d.tanggal.slice(0, 7);
-      if (bulanTersedia.indexOf(kunci) === -1) bulanTersedia.push(kunci);
-    });
-    bulanTersedia.sort().reverse();
-
-    var opsiPeriode =
-      '<option value="2026-12-01_2026-12-09"' +
-        (filterPeriode === '2026-12-01_2026-12-09' ? ' selected' : '') +
-        '>1–9 Des 2026</option>' +
-      '<option value="semua"' + (filterPeriode === 'semua' ? ' selected' : '') +
-        '>Semua periode</option>' +
-      bulanTersedia.map(function (k) {
-        var p = k.split('-');
-        var label = NAMA_BULAN[Number(p[1]) - 1] + ' ' + p[0];
-        return '<option value="' + k + '"' + (filterPeriode === k ? ' selected' : '') +
-          '>' + label + '</option>';
-      }).join('');
-
-    var opsiWilayah =
-      '<option value="semua"' + (filterWilayah === 'semua' ? ' selected' : '') +
-        '>Semua wilayah</option>' +
-      window.SIAGA.WILAYAH.map(function (w) {
-        return '<option value="' + esc(w) + '"' + (filterWilayah === w ? ' selected' : '') +
-          '>' + esc(w) + '</option>';
-      }).join('');
-
-    // Rekap hanya mencakup penyaluran berstatus Selesai.
-    var penyaluranSelesai = db.distribusi
+  function penyaluranRekap() {
+    return db.distribusi
       .filter(function (d) { return !d.status || d.status === 'Selesai'; })
       .filter(function (d) {
         var l = cariLaporan(d.laporanId);
-        return cocokPeriode(d.tanggal) &&
-          (filterWilayah === 'semua' || (l && l.wilayah === filterWilayah));
+        if (rekap.dari && d.tanggal < rekap.dari) return false;
+        if (rekap.sampai && d.tanggal > rekap.sampai) return false;
+        if (rekap.wilayah !== 'semua' && (!l || l.wilayah !== rekap.wilayah)) return false;
+        if (rekap.dusun !== 'semua' && (!l || l.dusun !== rekap.dusun)) return false;
+        return true;
       })
       .sort(function (a, b) {
         if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
         return b.id - a.id;
       });
+  }
 
-    var airDisalurkan = penyaluranSelesai.reduce(function (t, d) {
+  function tampilanRekap(user) {
+    var selesai = penyaluranRekap();
+    var airDisalurkan = selesai.reduce(function (t, d) {
       return t + (Number(d.volumeLiter) || 0);
     }, 0);
-    var keluargaPenerima = penyaluranSelesai.reduce(function (t, d) {
+    var keluargaPenerima = selesai.reduce(function (t, d) {
       var l = cariLaporan(d.laporanId);
       return t + (l ? Number(l.keluarga) || 0 : 0);
     }, 0);
 
-    var barisSelesai = penyaluranSelesai.map(function (d) {
+    var opsiWilayah = '<option value="semua"' +
+      (rekap.wilayah === 'semua' ? ' selected' : '') + '>Semua wilayah</option>' +
+      window.SIAGA.WILAYAH.map(function (w) {
+        return '<option value="' + esc(w) + '"' +
+          (rekap.wilayah === w ? ' selected' : '') + '>' + esc(w) + '</option>';
+      }).join('');
+    var opsiDusun = '<option value="semua"' +
+      (rekap.dusun === 'semua' ? ' selected' : '') + '>Semua dusun</option>' +
+      window.SIAGA.DUSUN.map(function (d) {
+        return '<option value="' + esc(d) + '"' +
+          (rekap.dusun === d ? ' selected' : '') + '>' + esc(d) + '</option>';
+      }).join('');
+
+    var baris = selesai.map(function (d) {
       var l = cariLaporan(d.laporanId);
       return '<tr><td class="id-laporan">' + esc(d.laporanId) + '</td>' +
-        '<td>' + esc(l ? l.wilayah : '-') + '</td>' +
+        '<td>' + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? l.wilayah : '') +
+          '</small></td>' +
         '<td>' + fmtTanggalSingkat(d.tanggal) + '</td>' +
-        '<td>' + fmtAngka(d.volumeLiter) + ' L</td>' +
+        '<td><b>' + fmtAngka(d.volumeLiter) + ' L</b></td>' +
+        '<td>' + (l ? l.keluarga + ' keluarga' : '-') + '</td>' +
         '<td>' + badgeStatus('Selesai') + '</td></tr>';
     }).join('');
-
-    var listSelesai = penyaluranSelesai.map(function (d) {
+    var list = selesai.map(function (d) {
       var l = cariLaporan(d.laporanId);
       return '<a class="list-item" href="#/detail/' + esc(d.laporanId) + '">' +
-        '<span class="utama"><span class="baris1">' + esc(l ? l.wilayah : '-') +
-        ' &middot; ' + fmtAngka(d.volumeLiter) + ' L</span><br>' +
+        '<span class="utama"><span class="baris1">' + esc(l ? l.dusun : '-') +
+          ' &middot; ' + fmtAngka(d.volumeLiter) + ' L</span><br>' +
         '<span class="baris2">' + esc(d.laporanId) + ' &middot; ' +
-        fmtTanggalSingkat(d.tanggal) + '</span></span>' +
-        badgeStatus('Selesai') + '<span class="chevron">&rsaquo;</span></a>';
+          fmtTanggalSingkat(d.tanggal) + ' &middot; ' +
+          (l ? l.keluarga + ' keluarga' : '') + '</span></span>' +
+        badgeStatus('Selesai') + '</a>';
     }).join('');
 
-    var isi = kepalaHalaman('RUANG PETUGAS / DATA SIMULASI', 'Rekapitulasi',
-        'Tinjau bantuan yang sudah disalurkan berdasarkan periode dan wilayah.',
-        '<button type="button" class="btn btn-garis" data-aksi="unduh-csv">Unduh CSV</button>') +
-      '<section class="kartu"><h2 class="kartu-judul">Filter rekap</h2>' +
-        '<div class="filter-baris">' +
-          '<div class="field"><label for="filter-periode">Periode</label>' +
-            '<select id="filter-periode">' + opsiPeriode + '</select></div>' +
-          '<div class="field"><label for="filter-wilayah">Wilayah</label>' +
-            '<select id="filter-wilayah">' + opsiWilayah + '</select></div>' +
-          '<button type="button" class="btn btn-primer" data-aksi="terapkan-filter">Terapkan filter</button>' +
-        '</div>' +
-      '</section>' +
-      '<div class="grid-stat grid-stat-3 jarak-atas">' +
-        kartuStat(fmtAngka(airDisalurkan) + ' L', 'Air disalurkan', 'biru') +
-        kartuStat(fmtAngka(keluargaPenerima), 'Keluarga penerima') +
-        kartuStat(fmtAngka(penyaluranSelesai.length), 'Penyaluran selesai', 'hijau') +
+    function selKpi(nilai, label, sorot) {
+      return '<div class="sel-kpi' + (sorot ? ' sorot' : '') + '">' +
+        '<div class="nilai">' + nilai + '</div>' +
+        '<div class="label">' + esc(label) + '</div></div>';
+    }
+
+    var isi = kepalaHalaman('Ruang petugas / rekapitulasi', 'Rekap penyaluran',
+        'Hanya penyaluran berstatus Selesai yang dihitung. Rentang bawaan ' +
+        '1–9 Desember 2026 untuk Desa Ban, sesuai catatan awal posko.',
+        '<span class="tanpa-cetak" style="display:inline-flex;gap:10px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-garis" data-aksi="unduh-csv">' +
+            ikon('unduh') + 'Unduh CSV</button>' +
+          '<button type="button" class="btn btn-tinta" data-aksi="cetak">' +
+            ikon('cetak') + 'Cetak rekap</button></span>') +
+      '<section class="kartu tanpa-cetak"><h2 class="kartu-judul">Saring rekap</h2>' +
+        '<div class="toolbar" style="margin-bottom:0">' +
+          '<div class="field"><label for="rekap-dari">Dari tanggal</label>' +
+            '<input id="rekap-dari" type="date" value="' + esc(rekap.dari) + '"></div>' +
+          '<div class="field"><label for="rekap-sampai">Sampai tanggal</label>' +
+            '<input id="rekap-sampai" type="date" value="' + esc(rekap.sampai) + '"></div>' +
+          '<div class="field"><label for="rekap-wilayah">Wilayah</label>' +
+            '<select id="rekap-wilayah">' + opsiWilayah + '</select></div>' +
+          '<div class="field"><label for="rekap-dusun">Dusun</label>' +
+            '<select id="rekap-dusun">' + opsiDusun + '</select></div>' +
+          '<button type="button" class="btn btn-primer" data-aksi="terapkan-rekap">' +
+            'Terapkan saringan</button>' +
+        '</div></section>' +
+      '<div class="strip-kpi strip-kpi-3 jarak-atas">' +
+        selKpi(fmtAngka(airDisalurkan) + ' <small>L</small>', 'Air disalurkan', true) +
+        selKpi(fmtAngka(keluargaPenerima), 'Keluarga penerima') +
+        selKpi(fmtAngka(selesai.length), 'Penyaluran selesai') +
       '</div>' +
-      '<section class="kartu"><h2 class="kartu-judul">Penyaluran selesai</h2>' +
-        (penyaluranSelesai.length
-          ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
-            '<th>ID laporan</th><th>Wilayah</th><th>Tanggal</th><th>Volume</th><th>Status</th>' +
-            '</tr></thead><tbody>' + barisSelesai + '</tbody></table></div>' +
-            '<div class="list-mobile">' + listSelesai + '</div>'
-          : '<div class="kosong">Tidak ada penyaluran selesai pada filter ini.</div>') +
-        '<div class="catatan"><b>Tentang rekap</b><br>' +
-        'Hanya mencakup penyaluran berstatus Selesai.</div>' +
-      '</section>';
+      '<div class="duo-sama">' +
+        '<section class="kartu"><h2 class="kartu-judul">Volume per dusun</h2>' +
+          '<p class="kartu-sub">Dusun mana yang sudah menerima paling banyak.</p>' +
+          grafikBatangPerDusun(selesai) + '</section>' +
+        '<section class="kartu"><h2 class="kartu-judul">Penyaluran selesai</h2>' +
+          '<p class="kartu-sub">' + selesai.length + ' catatan pada saringan ini (' +
+            fmtTanggalSingkat(rekap.dari) + ' s.d. ' + fmtTanggalSingkat(rekap.sampai) +
+            ').</p>' +
+          (selesai.length
+            ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+              '<th>ID</th><th>Dusun</th><th>Tanggal</th><th>Volume</th><th>Keluarga</th><th>Status</th>' +
+              '</tr></thead><tbody>' + baris + '</tbody></table></div>' +
+              '<div class="list-mobile">' + list + '</div>'
+            : kosongHtml('Tidak ada catatan',
+                'Belum ada penyaluran selesai pada rentang dan wilayah ini. ' +
+                'Coba lebarkan rentang tanggalnya.')) +
+          '<div class="catatan"><b>Tentang rekap</b><br>Jadwal yang belum ' +
+            'terealisasi tidak ikut dihitung, supaya angka di laporan ke desa ' +
+            'tidak mengada-ada.</div>' +
+        '</section>' +
+      '</div>';
 
     app.innerHTML = kerangka(user, 'rekapitulasi', isi);
   }
 
-  /* ---------------- Aksi umum ---------------- */
-
   function tampilanTidakDitemukan(user) {
     var isi = kepalaHalaman('Siaga Air', 'Halaman tidak ditemukan',
-      'Alamat yang kamu buka tidak tersedia.') +
-      '<section class="kartu"><div class="kosong"><span class="ikon">&#128167;</span>' +
-      '<a href="' + (user && user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya') +
-      '">Kembali ke halaman utama</a></div></section>';
+      'Alamat itu tidak ada di buku catatan posko. Mungkin tautannya salah ketik.') +
+      '<section class="kartu">' +
+      kosongHtml('Jalan buntu di pematang',
+        'Kembali ke halaman utama dan lanjut dari sana.',
+        '<a class="btn btn-primer" href="' +
+          (user && user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya') +
+          '">Kembali ke halaman utama</a>') + '</section>';
     app.innerHTML = user ? kerangka(user, '', isi)
-      : '<div class="auth"><section class="auth-panel"><div class="auth-form">' + isi + '</div></section></div>';
+      : '<div class="auth"><section class="auth-panel"><div class="auth-form">' +
+        isi + '</div></section></div>';
   }
+
+  /* ---------------- Aksi data ---------------- */
 
   function setujuiLaporan(id) {
     var laporan = cariLaporan(id);
     if (!laporan) return;
     laporan.status = 'Disetujui';
     tambahRiwayat(id, 'Laporan disetujui', 'Data kebutuhan terverifikasi.');
+    tambahNotifikasi(laporan.emailPelapor, id, 'Laporan disetujui',
+      id + ' lolos verifikasi dan masuk antrean penjadwalan tangki.');
     simpanDb(db);
     infoDialog('Laporan disetujui',
-      'Laporan ' + id + ' dari ' + laporan.wilayah + ' telah disetujui dan masuk ' +
-      'antrean penanganan untuk dijadwalkan penyalurannya.')
+      'Laporan ' + id + ' dari ' + laporan.dusun + ', ' + laporan.wilayah +
+      ' telah disetujui. Warga menerima notifikasi dan laporan masuk antrean distribusi.')
       .then(function () {
         if (location.hash.indexOf('#/verifikasi') === 0) location.hash = '#/verifikasi';
         else render();
@@ -1115,7 +1893,6 @@
     if (!laporan) return;
     var inputAlasan = document.getElementById('alasan-penolakan');
     if (!inputAlasan) {
-      // Dari halaman detail: arahkan ke verifikasi untuk mengisi alasan.
       toast('Isi alasan penolakan terlebih dahulu.');
       location.hash = '#/verifikasi/' + id;
       return;
@@ -1123,25 +1900,68 @@
     var alasan = inputAlasan.value.trim();
     if (!alasan) {
       infoDialog('Alasan penolakan diperlukan',
-        'Tuliskan alasan penolakan pada kolom "Alasan penolakan (jika ditolak)" ' +
-        'sebelum menolak laporan ' + id + '.');
+        'Warga berhak tahu kenapa laporannya ditolak. Tuliskan alasannya pada ' +
+        'kolom "Alasan penolakan" sebelum menolak laporan ' + id + '.');
       inputAlasan.focus();
       return;
     }
     laporan.status = 'Ditolak';
     tambahRiwayat(id, 'Laporan ditolak', alasan);
+    tambahNotifikasi(laporan.emailPelapor, id, 'Laporan ditolak',
+      id + ' belum bisa disetujui. Alasan petugas: ' + alasan);
     simpanDb(db);
     infoDialog('Laporan ditolak',
-      'Laporan ' + id + ' dari ' + laporan.wilayah + ' telah ditolak. Alasan: ' + alasan)
+      'Laporan ' + id + ' dari ' + laporan.dusun + ', ' + laporan.wilayah +
+      ' telah ditolak. Alasan yang dicatat: ' + alasan)
       .then(function () { location.hash = '#/verifikasi'; });
   }
 
+  function batalkanLaporan(user, id) {
+    var laporan = cariLaporan(id);
+    if (!laporan || laporan.status !== 'Menunggu') return;
+    konfirmasi('Batalkan laporan ' + id + '?',
+      'Laporan ini akan ditandai Dibatalkan dan tidak lagi masuk antrean ' +
+      'verifikasi. Kamu bisa membuat laporan baru kapan pun.',
+      'Ya, batalkan').then(function (ya) {
+        if (!ya) return;
+        laporan.status = 'Dibatalkan';
+        tambahRiwayat(id, 'Laporan dibatalkan', 'Dibatalkan oleh pelapor.');
+        simpanDb(db);
+        toast('Laporan ' + id + ' dibatalkan.');
+        if (location.hash.indexOf('#/detail') === 0) location.hash = '#/laporan-saya';
+        else render();
+      });
+  }
+
+  // Selesaikan satu catatan distribusi: stok berkurang, status & kabar warga.
+  function selesaikanDistribusi(catatan) {
+    var laporan = cariLaporan(catatan.laporanId);
+    if (!laporan) return false;
+    if (db.stok.sisa < catatan.volumeLiter) {
+      toast('Stok tangki tidak cukup (' + fmtAngka(db.stok.sisa) +
+        ' L tersisa). Isi ulang dulu.');
+      return false;
+    }
+    catatan.status = 'Selesai';
+    db.stok.sisa -= Number(catatan.volumeLiter) || 0;
+    laporan.status = 'Selesai';
+    tambahRiwayat(laporan.id, 'Penyaluran selesai',
+      fmtAngka(catatan.volumeLiter) + ' liter air bersih disalurkan ke ' +
+      laporan.dusun + ', ' + laporan.wilayah + '.');
+    tambahNotifikasi(laporan.emailPelapor, laporan.id, 'Penyaluran selesai',
+      laporan.id + ': ' + fmtAngka(catatan.volumeLiter) +
+      ' liter air bersih sudah disalurkan ke ' + laporan.dusun + '.');
+    return true;
+  }
+
   function unduhCsv() {
-    var baris = [['ID laporan', 'Tanggal', 'Wilayah', 'Dusun', 'Pelapor', 'Keluarga',
-      'Kebutuhan (liter)', 'Ketersediaan air', 'Status']];
-    urutTerbaru(db.laporan).forEach(function (l) {
-      baris.push([l.id, l.tanggal, l.wilayah, l.dusun, l.pelapor, l.keluarga,
-        l.kebutuhanLiter, l.kondisi, l.status]);
+    var selesai = penyaluranRekap();
+    var baris = [['ID laporan', 'Tanggal penyaluran', 'Wilayah', 'Dusun', 'Pelapor',
+      'Keluarga penerima', 'Volume (liter)', 'Petugas', 'Status']];
+    selesai.forEach(function (d) {
+      var l = cariLaporan(d.laporanId);
+      baris.push([d.laporanId, d.tanggal, l ? l.wilayah : '', l ? l.dusun : '',
+        l ? l.pelapor : '', l ? l.keluarga : '', d.volumeLiter, d.petugas, 'Selesai']);
     });
     var csv = baris.map(function (r) {
       return r.map(function (sel) {
@@ -1151,22 +1971,407 @@
     var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
     var tautan = document.createElement('a');
     tautan.href = URL.createObjectURL(blob);
-    tautan.download = 'rekap-siaga-air.csv';
+    tautan.download = 'rekap-penyaluran-siaga-air.csv';
     document.body.appendChild(tautan);
     tautan.click();
     tautan.remove();
     URL.revokeObjectURL(tautan.href);
-    toast('File CSV rekap diunduh.');
+    toast('CSV rekap (' + selesai.length + ' penyaluran) diunduh.');
   }
 
+  /* ---------------- Penanganan formulir ---------------- */
+
+  function tampilGalat(id, pesan) {
+    var galat = document.getElementById(id);
+    if (galat) {
+      galat.textContent = pesan;
+      galat.classList.add('tampil');
+    }
+  }
+
+  function nilai(id) {
+    var el = document.getElementById(id);
+    return el ? el.value.trim() : '';
+  }
+
+  function tanganiMasuk() {
+    var email = nilai('email').toLowerCase();
+    var password = document.getElementById('password').value;
+    var user = null;
+    db.users.forEach(function (u) { if (u.email === email) user = u; });
+    if (!user || user.password !== password) {
+      tampilGalat('galat', 'Email atau kata sandi salah. Coba akun contoh di bawah formulir.');
+      return;
+    }
+    localStorage.setItem(KUNCI_SESI, user.email);
+    toast('Selamat datang di posko, ' + user.nama + '.');
+    location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+  }
+
+  function tanganiDaftar() {
+    var nama = nilai('nama');
+    var email = nilai('email').toLowerCase();
+    var telepon = nilai('telepon');
+    var password = document.getElementById('password').value;
+    var konfirmasi = document.getElementById('konfirmasi').value;
+    if (!nama || !email || !telepon) {
+      return tampilGalat('galat', 'Nama, email, dan nomor telepon wajib diisi.');
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return tampilGalat('galat', 'Format email tidak valid.');
+    }
+    if (password.length < 6) {
+      return tampilGalat('galat', 'Kata sandi minimal 6 karakter.');
+    }
+    if (password !== konfirmasi) {
+      return tampilGalat('galat', 'Konfirmasi kata sandi tidak sama.');
+    }
+    if (db.users.some(function (u) { return u.email === email; })) {
+      return tampilGalat('galat', 'Email sudah terdaftar. Silakan masuk.');
+    }
+    var idBaru = db.users.reduce(function (maks, u) {
+      return Math.max(maks, u.id);
+    }, 0) + 1;
+    db.users.push({
+      id: idBaru, nama: nama, email: email, password: password,
+      peran: 'warga', telepon: telepon, wilayah: 'Desa Ban'
+    });
+    simpanDb(db);
+    localStorage.setItem(KUNCI_SESI, email);
+    toast('Akun tercatat. Selamat datang, ' + nama + '.');
+    location.hash = '#/laporan-saya';
+  }
+
+  function tanganiFormLaporan(user, form) {
+    var editId = form.getAttribute('data-edit-id');
+    var namaPelapor = nilai('nama-pelapor');
+    var alamatWilayah = nilai('alamat-wilayah');
+    var anggotaKeluarga = Number(nilai('anggota-keluarga'));
+    var keluarga = Number(nilai('keluarga'));
+    var kondisi = nilai('kondisi');
+    var kebutuhan = Number(nilai('kebutuhan'));
+    var deskripsi = nilai('deskripsi');
+
+    if (!namaPelapor || !alamatWilayah || !deskripsi) {
+      return tampilGalat('galat', 'Semua kolom wajib diisi.');
+    }
+    if (!kondisi) {
+      return tampilGalat('galat', 'Pilih ketersediaan air saat ini terlebih dahulu.');
+    }
+    if (!(anggotaKeluarga >= 1) || !(keluarga >= 1) || !(kebutuhan >= 50)) {
+      return tampilGalat('galat',
+        'Anggota per keluarga dan jumlah keluarga terdampak minimal 1, ' +
+        'perkiraan kebutuhan minimal 50 liter.');
+    }
+
+    var wilayah = alamatWilayah;
+    window.SIAGA.WILAYAH.forEach(function (w) {
+      if (alamatWilayah.toLowerCase().indexOf(w.toLowerCase()) !== -1) wilayah = w;
+    });
+    var dusun = alamatWilayah.split(',')[0].trim() || alamatWilayah;
+    window.SIAGA.DUSUN.forEach(function (d) {
+      if (alamatWilayah.toLowerCase().indexOf(d.toLowerCase()) !== -1) dusun = d;
+    });
+
+    if (editId) {
+      var laporan = cariLaporan(editId);
+      if (!laporan || laporan.status !== 'Menunggu' ||
+          laporan.emailPelapor !== user.email) {
+        toast('Laporan itu sudah tidak bisa diubah.');
+        location.hash = '#/laporan-saya';
+        return;
+      }
+      laporan.pelapor = namaPelapor;
+      laporan.kontak = namaPelapor;
+      laporan.alamatWilayah = alamatWilayah;
+      laporan.wilayah = wilayah;
+      laporan.dusun = dusun;
+      laporan.anggotaKeluarga = anggotaKeluarga;
+      laporan.keluarga = keluarga;
+      laporan.kondisi = kondisi;
+      laporan.kebutuhanLiter = kebutuhan;
+      laporan.deskripsi = deskripsi;
+      laporan.foto = fotoSementara;
+      tambahRiwayat(editId, 'Laporan diperbarui',
+        'Pelapor memperbaiki data laporan sebelum verifikasi.');
+      if (!simpanDb(db)) return;
+      toast('Perubahan laporan ' + editId + ' tersimpan.');
+      location.hash = '#/detail/' + editId;
+      return;
+    }
+
+    var id = 'SA-' + ('00' + db.nomorBerikutnya).slice(-3);
+    db.nomorBerikutnya++;
+    db.laporan.push({
+      id: id, pelapor: namaPelapor, emailPelapor: user.email,
+      wilayah: wilayah, dusun: dusun, alamatWilayah: alamatWilayah,
+      anggotaKeluarga: anggotaKeluarga, keluarga: keluarga,
+      kebutuhanLiter: kebutuhan, kondisi: kondisi, deskripsi: deskripsi,
+      kontak: namaPelapor, telepon: user.telepon || '',
+      tanggal: hariIni(), status: 'Menunggu', foto: fotoSementara
+    });
+    tambahRiwayat(id, 'Laporan diterima', 'Pengajuan tercatat.');
+    tambahNotifikasi('petugas@siagaair.id', id, 'Laporan baru masuk',
+      id + ' dari ' + dusun + ', ' + wilayah + ' menunggu pemeriksaan.');
+    if (!simpanDb(db)) return;
+    infoDialog('Laporan terkirim',
+      'Laporan ' + id + ' sudah tercatat di buku posko dan menunggu verifikasi. ' +
+      'Kabar perubahannya akan muncul di lonceng notifikasi.')
+      .then(function () { location.hash = '#/detail/' + id; });
+  }
+
+  function tanganiProfil(user) {
+    var nama = nilai('profil-nama');
+    var telepon = nilai('profil-telepon');
+    if (!nama || !telepon) {
+      return tampilGalat('galat-profil', 'Nama dan nomor telepon wajib diisi.');
+    }
+    if (!/^[0-9+\-\s]{9,16}$/.test(telepon)) {
+      return tampilGalat('galat-profil', 'Nomor telepon sepertinya tidak valid.');
+    }
+    user.nama = nama;
+    user.telepon = telepon;
+    simpanDb(db);
+    toast('Data diri tersimpan, ' + nama + '.');
+    render();
+  }
+
+  function tanganiGantiSandi(user) {
+    var lama = document.getElementById('sandi-lama').value;
+    var baru = document.getElementById('sandi-baru').value;
+    var ulang = document.getElementById('sandi-ulang').value;
+    if (lama !== user.password) {
+      return tampilGalat('galat-sandi', 'Kata sandi sekarang tidak cocok.');
+    }
+    if (baru.length < 6) {
+      return tampilGalat('galat-sandi', 'Kata sandi baru minimal 6 karakter.');
+    }
+    if (baru === lama) {
+      return tampilGalat('galat-sandi', 'Kata sandi baru sama dengan yang lama.');
+    }
+    if (baru !== ulang) {
+      return tampilGalat('galat-sandi', 'Ulangi kata sandi baru tidak sama.');
+    }
+    user.password = baru;
+    simpanDb(db);
+    toast('Kata sandi berhasil diganti.');
+    render();
+  }
+
+  function tanganiDistribusi() {
+    var laporanId = nilai('laporan');
+    var tanggal = nilai('tanggal') || hariIni();
+    var volume = Number(nilai('volume'));
+    var petugas = nilai('petugas') || 'Petugas Desa Ban';
+    var statusPenyaluran = nilai('status-penyaluran');
+    var laporan = cariLaporan(laporanId);
+    if (!laporan || !(volume >= 50)) {
+      return tampilGalat('galat', 'Pilih laporan dan isi volume minimal 50 liter.');
+    }
+
+    var catatan = null;
+    if (editDistribusiId) {
+      db.distribusi.forEach(function (d) {
+        if (d.id === editDistribusiId) catatan = d;
+      });
+    }
+    if (!catatan) catatan = penyaluranTerjadwal(laporanId);
+
+    var statusLama = catatan ? catatan.status : null;
+    var volumeLama = catatan ? Number(catatan.volumeLiter) || 0 : 0;
+    var deltaStok = 0; // positif = stok berkurang
+    if (statusPenyaluran === 'Selesai' && statusLama !== 'Selesai') deltaStok = volume;
+    else if (statusPenyaluran === 'Selesai' && statusLama === 'Selesai') {
+      deltaStok = volume - volumeLama;
+    } else if (statusPenyaluran !== 'Selesai' && statusLama === 'Selesai') {
+      deltaStok = -volumeLama;
+    }
+    if (deltaStok > db.stok.sisa) {
+      return tampilGalat('galat',
+        'Stok tangki tidak cukup: sisa ' + fmtAngka(db.stok.sisa) +
+        ' liter. Isi ulang tangki dulu atau kurangi volume.');
+    }
+
+    var baruDibuat = false;
+    if (catatan) {
+      catatan.laporanId = laporanId;
+      catatan.tanggal = tanggal;
+      catatan.volumeLiter = volume;
+      catatan.petugas = petugas;
+      catatan.status = statusPenyaluran;
+    } else {
+      var idBaru = db.distribusi.reduce(function (maks, d) {
+        return Math.max(maks, d.id);
+      }, 0) + 1;
+      catatan = {
+        id: idBaru, laporanId: laporanId, tanggal: tanggal,
+        volumeLiter: volume, petugas: petugas, status: statusPenyaluran,
+        catatan: statusPenyaluran === 'Terjadwal'
+          ? 'Rencana penyaluran air bersih ke ' + laporan.dusun + '.'
+          : 'Penyaluran air bersih ke ' + laporan.dusun + '.'
+      };
+      db.distribusi.push(catatan);
+      baruDibuat = true;
+    }
+    db.stok.sisa = Math.min(db.stok.kapasitas, db.stok.sisa - deltaStok);
+    editDistribusiId = null;
+
+    if (statusPenyaluran === 'Selesai') {
+      laporan.status = 'Selesai';
+      if (statusLama !== 'Selesai') {
+        tambahRiwayat(laporanId, 'Penyaluran selesai',
+          fmtAngka(volume) + ' liter air bersih disalurkan ke ' +
+          laporan.dusun + ', ' + laporan.wilayah + '.');
+        tambahNotifikasi(laporan.emailPelapor, laporanId, 'Penyaluran selesai',
+          laporanId + ': ' + fmtAngka(volume) +
+          ' liter air bersih sudah disalurkan ke ' + laporan.dusun + '.');
+      }
+    } else {
+      laporan.status = 'Ditangani';
+      if (baruDibuat || statusLama !== 'Terjadwal') {
+        tambahRiwayat(laporanId, 'Distribusi dijadwalkan',
+          'Rencana penyaluran ' + fmtTanggalSingkat(tanggal) + '.');
+        tambahNotifikasi(laporan.emailPelapor, laporanId, 'Penyaluran dijadwalkan',
+          laporanId + ': tangki ' + fmtAngka(volume) + ' liter dijadwalkan ' +
+          fmtTanggal(tanggal) + '. Siapkan jeriken di titik kumpul dusun.');
+      }
+    }
+    simpanDb(db);
+    infoDialog(
+      statusPenyaluran === 'Terjadwal' ? 'Jadwal penyaluran dicatat' : 'Penyaluran dicatat',
+      statusPenyaluran === 'Terjadwal'
+        ? 'Tangki ' + fmtAngka(volume) + ' liter untuk ' + laporanId +
+          ' dijadwalkan pada ' + fmtTanggal(tanggal) + '.'
+        : 'Penyaluran ' + laporanId + ' sebesar ' + fmtAngka(volume) +
+          ' liter tercatat selesai. Sisa stok tangki ' +
+          fmtAngka(db.stok.sisa) + ' liter.')
+      .then(function () { render(); });
+  }
+
+  function tanganiIsiStok() {
+    var liter = Number(nilai('isi-stok-liter'));
+    if (!(liter >= 50)) {
+      toast('Isi jumlah pengisian minimal 50 liter.');
+      return;
+    }
+    var sebelum = db.stok.sisa;
+    db.stok.sisa = Math.min(db.stok.kapasitas, db.stok.sisa + liter);
+    simpanDb(db);
+    toast(db.stok.sisa === db.stok.kapasitas && sebelum + liter > db.stok.kapasitas
+      ? 'Tangki penuh di ' + fmtAngka(db.stok.kapasitas) + ' liter.'
+      : 'Stok tangki sekarang ' + fmtAngka(db.stok.sisa) + ' liter.');
+    render();
+  }
+
+  /* ---------------- Kejadian (event delegation) ---------------- */
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.id) return;
+    var user = penggunaAktif();
+    e.preventDefault();
+    if (form.id === 'form-masuk') tanganiMasuk();
+    else if (form.id === 'form-daftar') tanganiDaftar();
+    else if (form.id === 'form-laporan' && user) tanganiFormLaporan(user, form);
+    else if (form.id === 'form-profil' && user) tanganiProfil(user);
+    else if (form.id === 'form-sandi' && user) tanganiGantiSandi(user);
+    else if (form.id === 'form-distribusi') tanganiDistribusi();
+    else if (form.id === 'form-isi-stok') tanganiIsiStok();
+  });
+
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.id) return;
+    var user = penggunaAktif();
+    if (el.id === 'cari-global' && user) {
+      tampilHasilCari(user, el.value);
+    } else if (el.id === 'cari-laporan-saya') {
+      saringLaporanSaya.kata = el.value;
+      var posisi = el.selectionStart;
+      render();
+      var baru = document.getElementById('cari-laporan-saya');
+      if (baru) {
+        baru.focus();
+        try { baru.setSelectionRange(posisi, posisi); } catch (err) { /* abaikan */ }
+      }
+    } else if (['anggota-keluarga', 'keluarga', 'liter-per-orang'].indexOf(el.id) !== -1) {
+      perbaruiKalkulator(false);
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.id) return;
+    if (el.id === 'saring-status') {
+      saringLaporanSaya.status = el.value;
+      render();
+    } else if (el.id === 'urut-laporan') {
+      saringLaporanSaya.urut = el.value;
+      render();
+    } else if (el.id === 'foto') {
+      if (el.files && el.files[0]) prosesFoto(el.files[0]);
+    } else if (el.id === 'laporan') {
+      var l = cariLaporan(el.value);
+      if (!l) return;
+      var terjadwal = penyaluranTerjadwal(l.id);
+      document.getElementById('tanggal').value =
+        terjadwal ? terjadwal.tanggal : hariIni();
+      document.getElementById('volume').value =
+        terjadwal ? terjadwal.volumeLiter : l.kebutuhanLiter;
+      document.getElementById('petugas').value =
+        terjadwal ? terjadwal.petugas : 'Petugas Desa Ban';
+      document.getElementById('status-penyaluran').value = 'Terjadwal';
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var target = e.target;
+    var sedangMengetik = target && (/INPUT|TEXTAREA|SELECT/.test(target.tagName || ''));
+    if (e.key === '/' && !sedangMengetik) {
+      var cari = document.getElementById('cari-global');
+      if (cari) { e.preventDefault(); cari.focus(); }
+    } else if (e.key === 'Escape') {
+      panelNotifTerbuka = false;
+      var wadah = document.getElementById('hasil-cari');
+      if (wadah) wadah.innerHTML = '';
+      if (penggunaAktif()) render();
+    } else if (e.key === 'Enter' && target && target.id === 'cari-global') {
+      var user = penggunaAktif();
+      var hasil = user ? cariGlobal(user, target.value) : [];
+      if (hasil.length) location.hash = '#/detail/' + hasil[0].id;
+    } else if ((e.key === 'Enter' || e.key === ' ') && target &&
+        target.getAttribute && target.getAttribute('data-aksi') === 'saring-dusun') {
+      e.preventDefault();
+      dusunDasbor = target.getAttribute('data-dusun') || null;
+      render();
+    }
+  });
+
   document.addEventListener('click', function (e) {
-    var tombol = e.target.closest('[data-aksi]');
-    if (!tombol) return;
+    var tombol = e.target.closest ? e.target.closest('[data-aksi]') : null;
+
+    // Klik di luar panel notifikasi / hasil cari menutupnya.
+    if (!tombol && panelNotifTerbuka &&
+        !(e.target.closest && e.target.closest('.panel-notif'))) {
+      panelNotifTerbuka = false;
+      render();
+      return;
+    }
+    if (!tombol) {
+      var wadah = document.getElementById('hasil-cari');
+      if (wadah && !(e.target.closest && e.target.closest('.pencarian'))) {
+        wadah.innerHTML = '';
+      }
+      return;
+    }
+
     var aksi = tombol.getAttribute('data-aksi');
+    var user = penggunaAktif();
 
     if (aksi === 'keluar') {
       localStorage.removeItem(KUNCI_SESI);
-      toast('Kamu sudah keluar.');
+      panelNotifTerbuka = false;
+      toast('Kamu sudah keluar dari posko.');
       location.hash = '#/masuk';
     } else if (aksi === 'lihat-sandi') {
       var input = document.getElementById(tombol.getAttribute('data-target'));
@@ -1179,43 +2384,165 @@
     } else if (aksi === 'isi-demo') {
       e.preventDefault();
       var peran = tombol.getAttribute('data-peran');
-      var demo = window.SIAGA.AKUN_DEMO.filter(function (u) { return u.peran === peran; })[0];
+      var demo = window.SIAGA.AKUN_DEMO.filter(function (u) {
+        return u.peran === peran;
+      })[0];
       var inputEmail = document.getElementById('email');
       var inputPassword = document.getElementById('password');
       if (inputEmail && inputPassword && demo) {
         inputEmail.value = demo.email;
         inputPassword.value = demo.password;
-        toast('Akun demo ' + peran + ' terisi. Klik Masuk.');
+        toast('Akun contoh ' + peran + ' terisi. Tinggal klik Masuk.');
       }
     } else if (aksi === 'lupa-sandi') {
       e.preventDefault();
       infoDialog('Lupa kata sandi',
-        'Hubungi admin desa untuk bantuan pemulihan akun.');
+        'Hubungi admin desa di balai desa untuk bantuan pemulihan akun. ' +
+        'Bawa identitas supaya petugas bisa memastikan akun itu milikmu.');
     } else if (aksi === 'reset-data') {
       konfirmasi('Reset data demo?',
-        'Semua akun terdaftar, laporan, dan catatan penyaluran di browser ini akan ' +
-        'dihapus dan diganti data contoh awal.',
+        'Semua akun terdaftar, laporan, foto, notifikasi, dan catatan penyaluran ' +
+        'di browser ini akan dihapus dan diganti contoh awal posko.',
         'Ya, reset').then(function (ya) {
           if (!ya) return;
           db = window.SIAGA.buatSeed();
           simpanDb(db);
           localStorage.removeItem(KUNCI_SESI);
-          filterPeriode = '2026-12-01_2026-12-09';
-          filterWilayah = 'Desa Ban';
-          toast('Data demo sudah direset.');
+          panelNotifTerbuka = false;
+          saringLaporanSaya = { kata: '', status: 'semua', urut: 'terbaru' };
+          saringVerifikasi = 'semua';
+          dusunDasbor = null;
+          editDistribusiId = null;
+          rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
+          toast('Buku catatan posko sudah direset ke contoh awal.');
           location.hash = '#/masuk';
           render();
         });
+    } else if (aksi === 'ganti-tema') {
+      aturTema(temaAktif() === 'gelap' ? 'terang' : 'gelap');
+      render();
+    } else if (aksi === 'atur-tema') {
+      aturTema(tombol.getAttribute('data-tema'));
+      render();
+    } else if (aksi === 'panel-notif') {
+      panelNotifTerbuka = !panelNotifTerbuka;
+      render();
+    } else if (aksi === 'tandai-semua-dibaca' && user) {
+      db.notifikasi.forEach(function (n) {
+        if (n.email === user.email) n.dibaca = true;
+      });
+      simpanDb(db);
+      render();
+    } else if (aksi === 'buka-notif') {
+      var idNotif = Number(tombol.getAttribute('data-id'));
+      db.notifikasi.forEach(function (n) {
+        if (n.id === idNotif) n.dibaca = true;
+      });
+      simpanDb(db);
+      panelNotifTerbuka = false;
+      // Navigasi hash ditangani tautan; render ulang bila hash tidak berubah.
+      setTimeout(render, 0);
     } else if (aksi === 'setujui') {
       setujuiLaporan(tombol.getAttribute('data-id'));
     } else if (aksi === 'tolak') {
       tolakLaporan(tombol.getAttribute('data-id'));
-    } else if (aksi === 'terapkan-filter') {
-      filterPeriode = document.getElementById('filter-periode').value;
-      filterWilayah = document.getElementById('filter-wilayah').value;
+    } else if (aksi === 'batalkan-laporan' && user) {
+      batalkanLaporan(user, tombol.getAttribute('data-id'));
+    } else if (aksi === 'pakai-estimasi') {
+      var estimasi = perbaruiKalkulator(true);
+      toast(estimasi >= 50
+        ? 'Perkiraan kebutuhan diisi ' + fmtAngka(estimasi) + ' liter.'
+        : 'Isi dulu anggota keluarga dan jumlah keluarga terdampak.');
+    } else if (aksi === 'hapus-foto') {
+      fotoSementara = null;
+      var pratinjau = document.getElementById('pratinjau-foto');
+      if (pratinjau) { pratinjau.hidden = true; pratinjau.removeAttribute('src'); }
+      var inputFoto = document.getElementById('foto');
+      if (inputFoto) inputFoto.value = '';
+      tombol.remove();
+      toast('Foto dihapus dari laporan.');
+    } else if (aksi === 'saring-verifikasi') {
+      saringVerifikasi = tombol.getAttribute('data-nilai');
+      render();
+    } else if (aksi === 'saring-dusun') {
+      var dusun = tombol.getAttribute('data-dusun');
+      dusunDasbor = (!dusun || dusunDasbor === dusun) ? null : dusun;
+      render();
+    } else if (aksi === 'edit-distribusi') {
+      editDistribusiId = Number(tombol.getAttribute('data-id'));
+      render();
+      window.scrollTo(0, 0);
+    } else if (aksi === 'batal-edit-distribusi') {
+      editDistribusiId = null;
+      render();
+    } else if (aksi === 'selesaikan-distribusi') {
+      var idSelesai = Number(tombol.getAttribute('data-id'));
+      var catatanSelesai = null;
+      db.distribusi.forEach(function (d) {
+        if (d.id === idSelesai) catatanSelesai = d;
+      });
+      if (!catatanSelesai) return;
+      konfirmasi('Tandai penyaluran selesai?',
+        'Tangki ' + fmtAngka(catatanSelesai.volumeLiter) + ' liter untuk ' +
+        catatanSelesai.laporanId + ' dianggap sudah turun. Stok posko berkurang ' +
+        'dan warga menerima notifikasi.',
+        'Ya, sudah disalurkan').then(function (ya) {
+          if (!ya) return;
+          if (selesaikanDistribusi(catatanSelesai)) {
+            simpanDb(db);
+            toast('Penyaluran ' + catatanSelesai.laporanId +
+              ' selesai. Sisa stok ' + fmtAngka(db.stok.sisa) + ' liter.');
+          }
+          render();
+        });
+    } else if (aksi === 'hapus-distribusi') {
+      var idHapus = Number(tombol.getAttribute('data-id'));
+      var catatanHapus = null;
+      db.distribusi.forEach(function (d) {
+        if (d.id === idHapus) catatanHapus = d;
+      });
+      if (!catatanHapus) return;
+      konfirmasi('Hapus catatan penyaluran?',
+        'Catatan ' + catatanHapus.laporanId + ' sebesar ' +
+        fmtAngka(catatanHapus.volumeLiter) + ' liter (' + catatanHapus.status +
+        ') akan dihapus dari buku posko' +
+        (catatanHapus.status === 'Selesai'
+          ? ' dan stok tangki dikembalikan' : '') + '.',
+        'Ya, hapus').then(function (ya) {
+          if (!ya) return;
+          if (catatanHapus.status === 'Selesai') {
+            db.stok.sisa = Math.min(db.stok.kapasitas,
+              db.stok.sisa + (Number(catatanHapus.volumeLiter) || 0));
+          }
+          db.distribusi = db.distribusi.filter(function (d) { return d.id !== idHapus; });
+          var lap = cariLaporan(catatanHapus.laporanId);
+          if (lap && (lap.status === 'Selesai' || lap.status === 'Ditangani')) {
+            lap.status = penyaluranTerjadwal(lap.id) ? 'Ditangani' : 'Disetujui';
+          }
+          tambahRiwayat(catatanHapus.laporanId, 'Catatan penyaluran dihapus',
+            'Petugas menghapus catatan ' + fmtAngka(catatanHapus.volumeLiter) +
+            ' liter berstatus ' + catatanHapus.status + '.');
+          if (editDistribusiId === idHapus) editDistribusiId = null;
+          simpanDb(db);
+          toast('Catatan penyaluran dihapus.');
+          render();
+        });
+    } else if (aksi === 'terapkan-rekap') {
+      var dari = nilai('rekap-dari');
+      var sampai = nilai('rekap-sampai');
+      if (dari && sampai && dari > sampai) {
+        toast('Tanggal awal tidak boleh melewati tanggal akhir.');
+        return;
+      }
+      rekap = {
+        dari: dari, sampai: sampai,
+        wilayah: nilai('rekap-wilayah'), dusun: nilai('rekap-dusun')
+      };
       render();
     } else if (aksi === 'unduh-csv') {
       unduhCsv();
+    } else if (aksi === 'cetak') {
+      window.print();
     }
   });
 
@@ -1228,14 +2555,13 @@
     var param = bagian[1] ? decodeURIComponent(bagian[1]) : null;
     var user = penggunaAktif();
 
-    window.scrollTo(0, 0);
-
     if (rute === 'masuk' || rute === 'daftar') {
       if (user) {
         location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
         return;
       }
       if (rute === 'masuk') tampilanMasuk(); else tampilanDaftar();
+      window.scrollTo(0, 0);
       return;
     }
 
@@ -1244,31 +2570,58 @@
       return;
     }
 
-    var ruteWarga = ['laporan-saya', 'buat-laporan'];
+    var ruteWarga = ['laporan-saya', 'buat-laporan', 'edit-laporan'];
     var rutePetugas = ['dasbor', 'verifikasi', 'distribusi', 'rekapitulasi'];
     if (user.peran === 'warga' && rutePetugas.indexOf(rute) !== -1) {
-      toast('Halaman itu khusus petugas.');
+      toast('Halaman itu khusus petugas posko.');
       location.hash = '#/laporan-saya';
       return;
     }
     if (user.peran === 'petugas' && ruteWarga.indexOf(rute) !== -1) {
-      toast('Halaman itu khusus warga.');
+      toast('Halaman itu khusus warga. Petugas memantau dari dasbor.');
       location.hash = '#/dasbor';
       return;
     }
 
     switch (rute) {
       case 'laporan-saya': tampilanLaporanSaya(user); break;
-      case 'buat-laporan': tampilanBuatLaporan(user); break;
+      case 'buat-laporan': formLaporan(user, null); break;
+      case 'edit-laporan': {
+        var laporanEdit = cariLaporan(param);
+        if (!laporanEdit || laporanEdit.emailPelapor !== user.email ||
+            laporanEdit.status !== 'Menunggu') {
+          toast('Laporan itu sudah tidak bisa diubah.');
+          location.hash = '#/laporan-saya';
+          return;
+        }
+        formLaporan(user, laporanEdit);
+        break;
+      }
       case 'detail': tampilanDetail(user, param); break;
+      case 'profil': tampilanProfil(user); break;
+      case 'bantuan': tampilanBantuan(user); break;
       case 'dasbor': tampilanDasbor(user); break;
       case 'verifikasi': tampilanVerifikasi(user, param); break;
       case 'distribusi': tampilanDistribusi(user, param); break;
       case 'rekapitulasi': tampilanRekap(user); break;
       default: tampilanTidakDitemukan(user);
     }
+    window.scrollTo(0, 0);
   }
 
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', function () {
+    panelNotifTerbuka = false;
+    render();
+  });
   render();
+
+  // Kait kecil untuk pengujian otomatis (tidak dipakai tampilan).
+  window.SIAGA_APP = {
+    render: render,
+    getDb: function () { return db; },
+    cariGlobal: cariGlobal,
+    penyaluranRekap: penyaluranRekap,
+    saringDanUrutLaporan: saringDanUrutLaporan,
+    kunciDb: KUNCI_DB
+  };
 })();

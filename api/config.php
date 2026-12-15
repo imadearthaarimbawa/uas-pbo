@@ -17,7 +17,7 @@ define('DB_PASS', '');
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -70,5 +70,19 @@ function tambahRiwayat(PDO $pdo, string $laporanId, string $judul, string $keter
         ':laporan_id' => $laporanId,
         ':judul' => $judul,
         ':keterangan' => $keterangan,
+    ]);
+}
+
+function tambahNotifikasi(PDO $pdo, string $email, ?string $laporanId, string $judul, string $pesan): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO notifikasi (email, laporan_id, judul, pesan, tanggal)
+         VALUES (:email, :laporan_id, :judul, :pesan, CURDATE())'
+    );
+    $stmt->execute([
+        ':email' => $email,
+        ':laporan_id' => $laporanId,
+        ':judul' => $judul,
+        ':pesan' => $pesan,
     ]);
 }

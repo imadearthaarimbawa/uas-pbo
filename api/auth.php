@@ -4,6 +4,8 @@
  *
  * POST api/auth.php  {aksi: "masuk", email, password}
  * POST api/auth.php  {aksi: "daftar", nama, email, telepon, password}
+ * POST api/auth.php  {aksi: "profil", email, nama, telepon}
+ * POST api/auth.php  {aksi: "ganti_sandi", email, password_lama, password_baru}
  *
  * Akun demo: warga@siagaair.id / warga123, petugas@siagaair.id / petugas123.
  */
@@ -73,4 +75,43 @@ if ($aksi === 'daftar') {
     ]);
 }
 
-kirimJson(422, ['error' => 'aksi harus "masuk" atau "daftar".']);
+if ($aksi === 'profil') {
+    if (empty($b['email']) || empty($b['nama']) || empty($b['telepon'])) {
+        kirimJson(422, ['error' => 'Email, nama, dan telepon wajib diisi.']);
+    }
+    $stmt = $pdo->prepare(
+        'UPDATE users SET nama = :nama, telepon = :telepon WHERE email = :email'
+    );
+    $stmt->execute([
+        ':nama' => trim($b['nama']),
+        ':telepon' => trim($b['telepon']),
+        ':email' => strtolower(trim($b['email'])),
+    ]);
+    if ($stmt->rowCount() === 0) {
+        kirimJson(404, ['error' => 'Akun tidak ditemukan.']);
+    }
+    kirimJson(200, ['email' => strtolower(trim($b['email'])), 'nama' => trim($b['nama'])]);
+}
+
+if ($aksi === 'ganti_sandi') {
+    if (empty($b['email']) || empty($b['password_lama']) || empty($b['password_baru'])) {
+        kirimJson(422, ['error' => 'Email, kata sandi lama, dan kata sandi baru wajib diisi.']);
+    }
+    if (strlen($b['password_baru']) < 6) {
+        kirimJson(422, ['error' => 'Kata sandi baru minimal 6 karakter.']);
+    }
+    $stmt = $pdo->prepare('SELECT id, password_hash FROM users WHERE email = :email');
+    $stmt->execute([':email' => strtolower(trim($b['email']))]);
+    $user = $stmt->fetch();
+    if (!$user || !password_verify($b['password_lama'], $user['password_hash'])) {
+        kirimJson(401, ['error' => 'Kata sandi sekarang tidak cocok.']);
+    }
+    $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
+    $stmt->execute([
+        ':hash' => password_hash($b['password_baru'], PASSWORD_DEFAULT),
+        ':id' => $user['id'],
+    ]);
+    kirimJson(200, ['pesan' => 'Kata sandi berhasil diganti.']);
+}
+
+kirimJson(422, ['error' => 'aksi harus "masuk", "daftar", "profil", atau "ganti_sandi".']);

@@ -17,9 +17,11 @@ CREATE DATABASE IF NOT EXISTS siaga_air
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE siaga_air;
 
+DROP TABLE IF EXISTS notifikasi;
 DROP TABLE IF EXISTS riwayat_status;
 DROP TABLE IF EXISTS distribusi;
 DROP TABLE IF EXISTS laporan;
+DROP TABLE IF EXISTS stok_tangki;
 DROP TABLE IF EXISTS users;
 
 CREATE TABLE users (
@@ -48,8 +50,9 @@ CREATE TABLE laporan (
   deskripsi TEXT NOT NULL,
   kontak VARCHAR(100) NOT NULL,
   telepon VARCHAR(20) NOT NULL,
+  foto LONGTEXT DEFAULT NULL, -- dataURL JPEG hasil perkecil di browser
   tanggal DATE NOT NULL,
-  status ENUM('Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak')
+  status ENUM('Menunggu', 'Disetujui', 'Ditangani', 'Selesai', 'Ditolak', 'Dibatalkan')
     NOT NULL DEFAULT 'Menunggu',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -79,6 +82,27 @@ CREATE TABLE riwayat_status (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_riwayat_laporan FOREIGN KEY (laporan_id) REFERENCES laporan(id)
     ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE notifikasi (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(150) NOT NULL,
+  laporan_id VARCHAR(10) DEFAULT NULL,
+  judul VARCHAR(120) NOT NULL,
+  pesan TEXT NOT NULL,
+  dibaca TINYINT(1) NOT NULL DEFAULT 0,
+  tanggal DATE NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_notifikasi_laporan FOREIGN KEY (laporan_id) REFERENCES laporan(id)
+    ON DELETE CASCADE,
+  INDEX idx_notifikasi_email (email, dibaca)
+) ENGINE=InnoDB;
+
+CREATE TABLE stok_tangki (
+  id INT UNSIGNED PRIMARY KEY,
+  kapasitas_liter INT UNSIGNED NOT NULL,
+  sisa_liter INT UNSIGNED NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- Akun demo (password: warga123 / petugas123)
@@ -170,3 +194,13 @@ INSERT INTO riwayat_status (id, laporan_id, tanggal, judul, keterangan) VALUES
 (45, 'SA-026', '2026-12-08', 'Laporan disetujui', 'Data kebutuhan terverifikasi.'),
 (46, 'SA-026', '2026-12-09', 'Distribusi dijadwalkan', 'Rencana penyaluran 10 Des 2026.'),
 (47, 'SA-027', '2026-12-09', 'Laporan diterima', 'Pengajuan tercatat.');
+
+-- Stok tangki posko: kapasitas 20.000 L, sudah tersalurkan 6.500 L pada seed.
+INSERT INTO stok_tangki (id, kapasitas_liter, sisa_liter) VALUES (1, 20000, 13500);
+
+-- Notifikasi contoh (kabar posko untuk akun demo)
+INSERT INTO notifikasi (id, email, laporan_id, judul, pesan, dibaca, tanggal) VALUES
+(1, 'warga@siagaair.id', 'SA-018', 'Penyaluran selesai', 'SA-018: 4.000 liter air bersih sudah disalurkan ke Dusun Temakung.', 1, '2026-12-07'),
+(2, 'warga@siagaair.id', 'SA-024', 'Laporan disetujui', 'SA-024 lolos verifikasi dan masuk antrean penjadwalan tangki.', 0, '2026-12-08'),
+(3, 'warga@siagaair.id', 'SA-026', 'Penyaluran dijadwalkan', 'SA-026: tangki 1.800 liter dijadwalkan datang 10 Des 2026. Siapkan jeriken di titik kumpul dusun.', 0, '2026-12-09'),
+(4, 'petugas@siagaair.id', 'SA-027', 'Laporan prioritas tinggi', 'SA-027 dari Dusun Panek masuk dengan skor prioritas 8/12 dan air tidak tersedia.', 0, '2026-12-09');
