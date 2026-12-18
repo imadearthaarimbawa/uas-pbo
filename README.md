@@ -88,9 +88,26 @@ keluarga terdampak 3 poin + lama menunggu 0 poin, prioritas **Tinggi**).
 | Warga   | `warga@siagaair.id`   | `warga123`   |
 | Petugas | `petugas@siagaair.id` | `petugas123` |
 
-Di halaman masuk ada tombol untuk mengisi akun demo otomatis, dan tombol
-**Reset data demo** (di sidebar / halaman masuk) untuk mengembalikan data
-ke kondisi awal.
+Di halaman masuk ada tombol untuk mengisi akun demo otomatis. Tombol
+**Reset data demo** hanya bekerja di mode demo lokal (GitHub Pages);
+di mode MySQL, kembalikan data awal dengan mengimpor ulang
+`database/schema.sql` lewat phpMyAdmin.
+
+## Dua mode data (terdeteksi otomatis)
+
+Saat halaman dimuat, frontend memanggil `api/health.php`:
+
+- **Mode API (Laragon)** — health sukses (MySQL menyala dan schema sudah
+  diimpor): semua data dibaca/ditulis ke **MySQL `siaga_air`** lewat
+  `fetch()` ke folder `api/` dengan sesi login PHP. Indikator di sidebar
+  dan halaman masuk berbunyi **"Terhubung ke MySQL (Laragon)"**.
+- **Mode demo lokal (GitHub Pages)** — health gagal (hosting statis tidak
+  menjalankan PHP): data tersimpan di **localStorage** browser, indikator
+  berbunyi **"Mode demo lokal (browser)"**. Semua fitur tetap jalan,
+  tetapi data hanya ada di browser masing-masing pengunjung.
+
+Jadi UI yang sama benar-benar terhubung ke database saat berjalan di
+Laragon, dan tetap bisa didemokan online tanpa server.
 
 ## Cara menjalankan online (GitHub Pages)
 
@@ -114,7 +131,12 @@ semua halaman jalan di GitHub Pages tanpa konfigurasi server.
 
 ## Cara setup lokal dengan Laragon + phpMyAdmin
 
-Versi lokal memakai MySQL sungguhan lewat API PHP vanilla (PDO).
+Versi lokal memakai MySQL sungguhan lewat API PHP vanilla (PDO):
+frontend mendeteksi `api/health.php`, lalu masuk/daftar, buat/edit/batal
+laporan, verifikasi, distribusi, stok tangki, notifikasi, profil, dan
+ganti kata sandi semuanya memanggil endpoint `api/` dan mengubah tabel
+MySQL. Sesi login memakai cookie sesi PHP; endpoint petugas menolak
+sesi warga (403) dan warga hanya bisa mengakses laporannya sendiri.
 
 1. **Salin folder** proyek ini ke `C:\laragon\www\uas-pbo`
    (sehingga ada `C:\laragon\www\uas-pbo\index.html`, `api\`, `database\`, dst).
@@ -131,10 +153,51 @@ Versi lokal memakai MySQL sungguhan lewat API PHP vanilla (PDO).
 5. Buka websitenya di browser: **`http://uas-pbo.test`**
    (Laragon membuat virtual host otomatis dari nama folder) atau
    `http://localhost/uas-pbo`.
-6. Cek API-nya jalan, misalnya buka:
-   - `http://uas-pbo.test/api/laporan.php` — daftar laporan (JSON)
-   - `http://uas-pbo.test/api/laporan.php?id=SA-026` — detail laporan
-   - `http://uas-pbo.test/api/distribusi.php` — riwayat penyaluran
+6. Pastikan indikator di halaman masuk/sidebar berbunyi
+   **"Terhubung ke MySQL (Laragon) · database siaga_air"**. Itu tanda
+   frontend sedang memakai database, bukan localStorage.
+7. (Opsional) Cek endpoint health: buka
+   `http://uas-pbo.test/api/health.php` — harus menjawab JSON
+   `{"ok":true,"mode":"api","database":"siaga_air",...}`.
+   Endpoint data lain butuh sesi login, jadi membuka
+   `api/laporan.php` langsung di tab baru akan menjawab 401
+   "Silakan masuk terlebih dahulu" — itu normal.
+
+### Langkah demo pembuktian (untuk laporan/presentasi)
+
+1. Impor `database/schema.sql` di phpMyAdmin, buka `http://uas-pbo.test`,
+   tunjukkan indikator **"Terhubung ke MySQL (Laragon)"**.
+2. Masuk sebagai warga demo, buat laporan baru (boleh lampirkan foto),
+   catat ID barunya (mis. `SA-028`).
+3. Pindah ke phpMyAdmin, buka database `siaga_air` tabel `laporan`,
+   klik **Refresh/Browse**: baris `SA-028` berstatus `Menunggu` sudah ada,
+   lengkap dengan foto di kolom `foto`. Tabel `riwayat_status` dan
+   `notifikasi` juga bertambah.
+4. Keluar, masuk sebagai petugas demo, buka **Verifikasi**, setujui
+   laporan itu (atau tolak dengan alasan). Refresh tabel `laporan`:
+   statusnya berubah; tabel `notifikasi` bertambah untuk warga.
+5. Di **Distribusi**, jadwalkan lalu tandai penyaluran selesai:
+   tabel `distribusi` bertambah, `stok_tangki.sisa_liter` berkurang,
+   status laporan menjadi `Selesai`.
+6. Masuk lagi sebagai warga: lonceng notifikasi menunjukkan kabar
+   perubahan status dari database.
+
+### Troubleshooting mode lokal
+
+Kalau indikator masih "Mode demo lokal (browser)" padahal membuka dari
+Laragon, cek berurutan:
+
+- Apache **dan** MySQL di Laragon sudah **Start All**?
+- Folder proyek benar di `C:\laragon\www\uas-pbo` dan yang dibuka
+  `http://uas-pbo.test` / `http://localhost/uas-pbo` (bukan file
+  `index.html` langsung dari Explorer, bukan GitHub Pages)?
+- `database/schema.sql` sudah diimpor dan database `siaga_air` beserta
+  tabelnya terlihat di phpMyAdmin?
+- Buka `http://uas-pbo.test/api/health.php`: pesan `error` di JSON-nya
+  menyebut penyebabnya (MySQL mati / schema belum diimpor).
+- Password MySQL bukan kosong? Isi `DB_PASS` di `api/config.php`.
+- Setelah memperbaiki, muat ulang halaman (deteksi mode berjalan tiap
+  halaman dimuat).
 
 Konfigurasi koneksi ada di `api/config.php` dengan pengaturan bawaan
 Laragon: host `localhost`, database `siaga_air`, user `root`, password
@@ -142,25 +205,29 @@ kosong. Kalau MySQL kamu memakai password, isi `DB_PASS` di file itu.
 
 ### Endpoint API (PHP vanilla + PDO)
 
+Semua endpoint data wajib sesi login PHP; endpoint petugas menolak sesi
+warga dengan 403, dan warga hanya bisa mengakses/mengubah laporannya
+sendiri. Setiap perubahan status menulis baris `riwayat_status` +
+`notifikasi` dalam satu transaksi.
+
 | Metode | Endpoint              | Fungsi                                              |
 |--------|-----------------------|-----------------------------------------------------|
-| GET    | `api/laporan.php`     | Daftar laporan (filter `?status=`, `?wilayah=`, `?email=`) |
+| GET    | `api/health.php`      | Deteksi mode: `{ok:true, mode:"api", database:"siaga_air", statistik, tren}` bila MySQL + schema siap |
+| GET    | `api/auth.php`        | User sesi saat ini (401 bila belum masuk)           |
+| POST   | `api/auth.php`        | `{aksi:"masuk"/"daftar"/"keluar"/"profil"/"ganti_sandi"}` (sesi PHP, `password_verify`) |
+| GET    | `api/bootstrap.php`   | Muatan awal setelah masuk: user, laporan (petugas semua / warga miliknya), distribusi, riwayat, notifikasi, stok, statistik |
+| GET    | `api/laporan.php`     | Daftar laporan sesuai peran (filter `?status=`, `?wilayah=`) |
 | GET    | `api/laporan.php?id=SA-026` | Detail laporan + riwayat + distribusi         |
-| POST   | `api/laporan.php`     | Buat laporan baru (body JSON, boleh ada `foto`)     |
-| PATCH  | `api/laporan.php`     | Ubah status/verifikasi/batal (`{id, status}`)       |
-| PUT    | `api/laporan.php`     | Ubah isi laporan yang masih Menunggu                |
-| GET    | `api/distribusi.php`  | Riwayat penyaluran (`?stok=1` untuk stok tangki)    |
+| POST   | `api/laporan.php`     | Buat laporan (khusus warga, identitas dari sesi, boleh ada `foto` dataURL) |
+| PATCH  | `api/laporan.php`     | Verifikasi/batal (`{id, status, alasan?}`; tolak wajib alasan) |
+| PUT    | `api/laporan.php`     | Ubah isi laporan Menunggu milik sendiri             |
+| GET    | `api/distribusi.php`  | Riwayat penyaluran, khusus petugas (`?stok=1` untuk stok tangki) |
 | POST   | `api/distribusi.php`  | Catat penyaluran / isi stok (`{aksi: "isi_stok"}`)  |
-| PATCH  | `api/distribusi.php`  | Tandai jadwal menjadi Selesai (`{id}`)              |
-| PUT    | `api/distribusi.php`  | Ubah catatan penyaluran                             |
+| PATCH  | `api/distribusi.php`  | Tandai jadwal menjadi Selesai (`{id}`, stok berkurang) |
+| PUT    | `api/distribusi.php`  | Ubah catatan penyaluran (termasuk pindah laporan)   |
 | DELETE | `api/distribusi.php`  | Hapus catatan (stok dikembalikan bila Selesai)      |
-| POST   | `api/auth.php`        | Masuk/daftar/profil/ganti sandi (`{aksi: ...}`)     |
-
-Catatan jujur: tampilan web (HTML/CSS/JS) saat ini membaca/menulis data
-lewat localStorage agar versi GitHub Pages tetap berfungsi penuh. API PHP
-+ MySQL di atas sudah lengkap dan siap dipakai; untuk menyambungkan
-tampilan ke API saat berjalan di Laragon, ganti fungsi `muatDb()` /
-`simpanDb()` di `js/app.js` dengan panggilan `fetch()` ke endpoint di atas.
+| GET    | `api/notifikasi.php`  | Notifikasi user sesi                                |
+| PATCH  | `api/notifikasi.php`  | Tandai dibaca (`{semua:true}` atau `{id}`)          |
 
 ## Struktur folder
 
@@ -173,10 +240,13 @@ uas-pbo/
 │   ├── data.js           # seed, statistik, skor prioritas, estimasi, tren
 │   └── app.js            # routing hash, semua layar, grafik & peta SVG
 ├── api/                  # PHP vanilla (PDO MySQL) untuk Laragon
-│   ├── config.php        # koneksi database
-│   ├── auth.php          # masuk / daftar
-│   ├── laporan.php       # GET list/detail, POST buat, PATCH verifikasi
-│   └── distribusi.php    # GET riwayat, POST catat penyaluran
+│   ├── config.php        # koneksi database, sesi, guard peran, pemformat
+│   ├── health.php        # deteksi mode API vs demo lokal
+│   ├── auth.php          # masuk / daftar / keluar / profil / ganti sandi
+│   ├── bootstrap.php     # muatan awal setelah masuk
+│   ├── laporan.php       # daftar/detail, buat, verifikasi, ubah, batal
+│   ├── distribusi.php    # penyaluran + stok tangki (khusus petugas)
+│   └── notifikasi.php    # daftar + tandai dibaca
 ├── database/
 │   └── schema.sql        # CREATE DATABASE + tabel + data contoh (impor di phpMyAdmin)
 ├── assets/               # (logo memakai inline SVG, folder ini cadangan)

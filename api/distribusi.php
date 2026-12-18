@@ -21,29 +21,42 @@
 require __DIR__ . '/config.php';
 
 $pdo = db();
+// Semua endpoint distribusi khusus petugas; sesi warga ditolak 403.
+$user = wajibPetugas($pdo);
 $metode = $_SERVER['REQUEST_METHOD'];
 
 function ambilStok(PDO $pdo): array
 {
-    $stok = $pdo->query('SELECT * FROM stok_tangki WHERE id = 1')->fetch();
-    if (!$stok) {
-        $pdo->exec('INSERT INTO stok_tangki (id, kapasitas_liter, sisa_liter)
-                    VALUES (1, 20000, 13500)');
-        $stok = $pdo->query('SELECT * FROM stok_tangki WHERE id = 1')->fetch();
-    }
-    return $stok;
+    return ambilStokTangki($pdo);
+}
+
+/** Samakan status laporan dengan catatan distribusinya yang tersisa. */
+function segarkanStatusLaporan(PDO $pdo, string $laporanId): void
+{
+    $stmt = $pdo->prepare(
+        "SELECT
+           SUM(status = 'Selesai') AS selesai,
+           SUM(status = 'Terjadwal') AS terjadwal
+         FROM distribusi WHERE laporan_id = :id"
+    );
+    $stmt->execute([':id' => $laporanId]);
+    $hitung = $stmt->fetch();
+    $status = ((int) $hitung['selesai'] > 0) ? 'Selesai'
+        : (((int) $hitung['terjadwal'] > 0) ? 'Ditangani' : 'Disetujui');
+    $stmt = $pdo->prepare('UPDATE laporan SET status = :status WHERE id = :id');
+    $stmt->execute([':status' => $status, ':id' => $laporanId]);
 }
 
 function ubahStok(PDO $pdo, int $deltaBerkurang): void
 {
     // Positif = stok berkurang, negatif = stok kembali/bertambah.
-    $stok = ambilStok($pdo);
-    $sisaBaru = (int) $stok['sisa_liter'] - $deltaBerkurang;
+    $stok = ambilStokTangki($pdo, true);
+    $sisaBaru = $stok['sisa'] - $deltaBerkurang;
     if ($sisaBaru < 0) {
-        kirimJson(422, ['error' => 'Stok tangki tidak cukup: sisa '
-            . number_format((int) $stok['sisa_liter'], 0, ',', '.') . ' liter.']);
+        throw new Exception('Stok tangki tidak cukup: sisa '
+            . number_format($stok['sisa'], 0, ',', '.') . ' liter.', 422);
     }
-    $sisaBaru = min((int) $stok['kapasitas_liter'], $sisaBaru);
+    $sisaBaru = min($stok['kapasitas'], $sisaBaru);
     $stmt = $pdo->prepare('UPDATE stok_tangki SET sisa_liter = :sisa WHERE id = 1');
     $stmt->execute([':sisa' => $sisaBaru]);
 }
@@ -58,7 +71,7 @@ if ($metode === 'GET') {
            JOIN laporan l ON l.id = d.laporan_id
           ORDER BY d.tanggal DESC, d.id DESC'
     );
-    kirimJson(200, $stmt->fetchAll());
+    kirimJson(200, array_map('formatDistribusi', $stmt->fetchAll()));
 }
 
 if ($metode === 'POST') {
@@ -68,7 +81,16 @@ if ($metode === 'POST') {
         if ($liter < 50) {
             kirimJson(422, ['error' => 'Pengisian stok minimal 50 liter.']);
         }
-        ubahStok($pdo, -$liter);
+        try {
+            $pdo->beginTransaction();
+            ubahStok($pdo, -$liter);
+            $pdo->commit();
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            kirimJson(422, ['error' => $e->getMessage()]);
+        }
         kirimJson(200, ambilStok($pdo));
     }
     if (empty($b['laporan_id']) || empty($b['volume_liter']) || empty($b['petugas'])) {
@@ -84,11 +106,15 @@ if ($metode === 'POST') {
     $statusAkhir = $statusPenyaluran === 'Selesai' ? 'Selesai' : 'Ditangani';
     $tanggal = $b['tanggal'] ?? date('Y-m-d');
 
-    $stmt = $pdo->prepare('SELECT id, wilayah, dusun, email_pelapor FROM laporan WHERE id = :id');
+    $stmt = $pdo->prepare('SELECT id, wilayah, dusun, email_pelapor, status FROM laporan WHERE id = :id');
     $stmt->execute([':id' => $b['laporan_id']]);
     $laporan = $stmt->fetch();
     if (!$laporan) {
         kirimJson(404, ['error' => 'Laporan tidak ditemukan.']);
+    }
+    if (!in_array($laporan['status'], ['Disetujui', 'Ditangani', 'Selesai'], true)) {
+        kirimJson(422, ['error' => 'Laporan ' . $b['laporan_id']
+            . ' belum disetujui, jadi belum bisa dijadwalkan penyaluran.']);
     }
 
     $catatan = $b['catatan'] ?? ($statusPenyaluran === 'Terjadwal'
@@ -166,8 +192,13 @@ if ($metode === 'POST') {
 
         $pdo->commit();
     } catch (Exception $e) {
-        $pdo->rollBack();
-        kirimJson(500, ['error' => 'Gagal menyimpan penyaluran: ' . $e->getMessage()]);
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $kode = $e->getCode() === 422 ? 422 : 500;
+        kirimJson($kode, ['error' => $kode === 422
+            ? $e->getMessage()
+            : 'Gagal menyimpan penyaluran: ' . $e->getMessage()]);
     }
 
     kirimJson(201, [
@@ -204,17 +235,7 @@ if ($metode === 'PATCH' || $metode === 'PUT' || $metode === 'DELETE') {
             }
             $stmt = $pdo->prepare('DELETE FROM distribusi WHERE id = :id');
             $stmt->execute([':id' => (int) $b['id']]);
-            $stmt = $pdo->prepare(
-                "SELECT COUNT(*) FROM distribusi
-                  WHERE laporan_id = :laporan_id AND status = 'Terjadwal'"
-            );
-            $stmt->execute([':laporan_id' => $catatan['laporan_id']]);
-            $masihTerjadwal = (int) $stmt->fetchColumn() > 0;
-            $stmt = $pdo->prepare('UPDATE laporan SET status = :status WHERE id = :id');
-            $stmt->execute([
-                ':status' => $masihTerjadwal ? 'Ditangani' : 'Disetujui',
-                ':id' => $catatan['laporan_id'],
-            ]);
+            segarkanStatusLaporan($pdo, $catatan['laporan_id']);
             tambahRiwayat($pdo, $catatan['laporan_id'], 'Catatan penyaluran dihapus',
                 'Petugas menghapus catatan '
                 . number_format((int) $catatan['volume_liter'], 0, ',', '.')
@@ -227,12 +248,12 @@ if ($metode === 'PATCH' || $metode === 'PUT' || $metode === 'DELETE') {
             ? 'Selesai'
             : ($b['status_penyaluran'] ?? $catatan['status']);
         if (!in_array($statusBaru, ['Terjadwal', 'Selesai'], true)) {
-            kirimJson(422, ['error' => 'status_penyaluran harus "Terjadwal" atau "Selesai".']);
+            throw new Exception('status_penyaluran harus "Terjadwal" atau "Selesai".', 422);
         }
         $volumeBaru = $metode === 'PUT' && isset($b['volume_liter'])
             ? (int) $b['volume_liter'] : (int) $catatan['volume_liter'];
         if ($volumeBaru < 50) {
-            kirimJson(422, ['error' => 'Volume air minimal 50 liter.']);
+            throw new Exception('Volume air minimal 50 liter.', 422);
         }
 
         $deltaStok = 0;
@@ -247,13 +268,31 @@ if ($metode === 'PATCH' || $metode === 'PUT' || $metode === 'DELETE') {
             ubahStok($pdo, $deltaStok);
         }
 
+        $laporanIdBaru = ($metode === 'PUT' && !empty($b['laporan_id']))
+            ? $b['laporan_id'] : $catatan['laporan_id'];
+        if ($laporanIdBaru !== $catatan['laporan_id']) {
+            $cek = $pdo->prepare('SELECT id, status, dusun, email_pelapor FROM laporan WHERE id = :id');
+            $cek->execute([':id' => $laporanIdBaru]);
+            $laporanBaru = $cek->fetch();
+            if (!$laporanBaru) {
+                throw new Exception('Laporan tujuan tidak ditemukan.', 422);
+            }
+            if (!in_array($laporanBaru['status'],
+                    ['Disetujui', 'Ditangani', 'Selesai'], true)) {
+                throw new Exception('Laporan ' . $laporanIdBaru
+                    . ' belum disetujui, jadi belum bisa dijadwalkan penyaluran.', 422);
+            }
+        }
+
         $stmt = $pdo->prepare(
             'UPDATE distribusi
-                SET tanggal = :tanggal, volume_liter = :volume_liter,
+                SET laporan_id = :laporan_id, tanggal = :tanggal,
+                    volume_liter = :volume_liter,
                     petugas = :petugas, status = :status
               WHERE id = :id'
         );
         $stmt->execute([
+            ':laporan_id' => $laporanIdBaru,
             ':tanggal' => $b['tanggal'] ?? $catatan['tanggal'],
             ':volume_liter' => $volumeBaru,
             ':petugas' => $b['petugas'] ?? $catatan['petugas'],
@@ -263,7 +302,13 @@ if ($metode === 'PATCH' || $metode === 'PUT' || $metode === 'DELETE') {
 
         $statusLaporan = $statusBaru === 'Selesai' ? 'Selesai' : 'Ditangani';
         $stmt = $pdo->prepare('UPDATE laporan SET status = :status WHERE id = :id');
-        $stmt->execute([':status' => $statusLaporan, ':id' => $catatan['laporan_id']]);
+        $stmt->execute([':status' => $statusLaporan, ':id' => $laporanIdBaru]);
+        if ($laporanIdBaru !== $catatan['laporan_id']) {
+            segarkanStatusLaporan($pdo, $catatan['laporan_id']);
+            $catatan['laporan_id'] = $laporanIdBaru;
+            $catatan['dusun'] = $laporanBaru['dusun'];
+            $catatan['email_pelapor'] = $laporanBaru['email_pelapor'];
+        }
 
         if ($statusBaru === 'Selesai' && $catatan['status'] !== 'Selesai') {
             tambahRiwayat($pdo, $catatan['laporan_id'], 'Penyaluran selesai',
@@ -287,7 +332,10 @@ if ($metode === 'PATCH' || $metode === 'PUT' || $metode === 'DELETE') {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        kirimJson(500, ['error' => 'Gagal mengubah penyaluran: ' . $e->getMessage()]);
+        $kode = $e->getCode() === 422 ? 422 : 500;
+        kirimJson($kode, ['error' => $kode === 422
+            ? $e->getMessage()
+            : 'Gagal mengubah penyaluran: ' . $e->getMessage()]);
     }
 }
 

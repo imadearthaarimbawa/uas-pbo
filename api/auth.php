@@ -1,22 +1,36 @@
 <?php
 /**
- * Siaga Air — endpoint akun (untuk versi lokal Laragon).
+ * Siaga Air — endpoint akun (mode API / Laragon, sesi PHP).
  *
- * POST api/auth.php  {aksi: "masuk", email, password}
- * POST api/auth.php  {aksi: "daftar", nama, email, telepon, password}
- * POST api/auth.php  {aksi: "profil", email, nama, telepon}
- * POST api/auth.php  {aksi: "ganti_sandi", email, password_lama, password_baru}
+ * GET  api/auth.php                       user sesi saat ini (401 bila belum masuk)
+ * POST api/auth.php {aksi:"masuk", email, password}
+ * POST api/auth.php {aksi:"daftar", nama, email, telepon, password}
+ * POST api/auth.php {aksi:"keluar"}
+ * POST api/auth.php {aksi:"profil", nama, telepon}            (wajib sesi)
+ * POST api/auth.php {aksi:"ganti_sandi", password_lama,
+ *                    password_baru}                            (wajib sesi)
  *
- * Akun demo: warga@siagaair.id / warga123, petugas@siagaair.id / petugas123.
+ * Profil/ganti sandi selalu memakai user dari sesi, bukan email dari
+ * body, supaya akun lain tidak bisa diubah. Akun demo:
+ * warga@siagaair.id / warga123, petugas@siagaair.id / petugas123.
  */
 
 require __DIR__ . '/config.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    kirimJson(405, ['error' => 'Gunakan POST.']);
+$pdo = db();
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $user = penggunaSesi($pdo);
+    if (!$user) {
+        kirimJson(401, ['error' => 'Belum masuk.']);
+    }
+    kirimJson(200, ['user' => userPublik($user)]);
 }
 
-$pdo = db();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    kirimJson(405, ['error' => 'Gunakan GET atau POST.']);
+}
+
 $b = bacaBody();
 $aksi = $b['aksi'] ?? '';
 
@@ -30,8 +44,9 @@ if ($aksi === 'masuk') {
     if (!$user || !password_verify($b['password'], $user['password_hash'])) {
         kirimJson(401, ['error' => 'Email atau kata sandi salah.']);
     }
-    unset($user['password_hash']);
-    kirimJson(200, $user);
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int) $user['id'];
+    kirimJson(200, ['user' => userPublik($user)]);
 }
 
 if ($aksi === 'daftar') {
@@ -67,51 +82,60 @@ if ($aksi === 'daftar') {
         ':wilayah' => $b['wilayah'] ?? 'Desa Ban',
     ]);
 
-    kirimJson(201, [
-        'id' => (int) $pdo->lastInsertId(),
-        'nama' => trim($b['nama']),
-        'email' => $email,
-        'peran' => 'warga',
-    ]);
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');
+    $stmt->execute([':id' => (int) $pdo->lastInsertId()]);
+    $user = $stmt->fetch();
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int) $user['id'];
+    kirimJson(201, ['user' => userPublik($user)]);
+}
+
+if ($aksi === 'keluar') {
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'],
+            $params['domain'], $params['secure'], $params['httponly']);
+    }
+    session_destroy();
+    kirimJson(200, ['pesan' => 'Sudah keluar.']);
 }
 
 if ($aksi === 'profil') {
-    if (empty($b['email']) || empty($b['nama']) || empty($b['telepon'])) {
-        kirimJson(422, ['error' => 'Email, nama, dan telepon wajib diisi.']);
+    $user = wajibLogin($pdo);
+    if (empty($b['nama']) || empty($b['telepon'])) {
+        kirimJson(422, ['error' => 'Nama dan nomor telepon wajib diisi.']);
     }
     $stmt = $pdo->prepare(
-        'UPDATE users SET nama = :nama, telepon = :telepon WHERE email = :email'
+        'UPDATE users SET nama = :nama, telepon = :telepon WHERE id = :id'
     );
     $stmt->execute([
         ':nama' => trim($b['nama']),
         ':telepon' => trim($b['telepon']),
-        ':email' => strtolower(trim($b['email'])),
+        ':id' => (int) $user['id'],
     ]);
-    if ($stmt->rowCount() === 0) {
-        kirimJson(404, ['error' => 'Akun tidak ditemukan.']);
-    }
-    kirimJson(200, ['email' => strtolower(trim($b['email'])), 'nama' => trim($b['nama'])]);
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');
+    $stmt->execute([':id' => (int) $user['id']]);
+    kirimJson(200, ['user' => userPublik($stmt->fetch())]);
 }
 
 if ($aksi === 'ganti_sandi') {
-    if (empty($b['email']) || empty($b['password_lama']) || empty($b['password_baru'])) {
-        kirimJson(422, ['error' => 'Email, kata sandi lama, dan kata sandi baru wajib diisi.']);
+    $user = wajibLogin($pdo);
+    if (empty($b['password_lama']) || empty($b['password_baru'])) {
+        kirimJson(422, ['error' => 'Kata sandi lama dan kata sandi baru wajib diisi.']);
     }
     if (strlen($b['password_baru']) < 6) {
         kirimJson(422, ['error' => 'Kata sandi baru minimal 6 karakter.']);
     }
-    $stmt = $pdo->prepare('SELECT id, password_hash FROM users WHERE email = :email');
-    $stmt->execute([':email' => strtolower(trim($b['email']))]);
-    $user = $stmt->fetch();
-    if (!$user || !password_verify($b['password_lama'], $user['password_hash'])) {
+    if (!password_verify($b['password_lama'], $user['password_hash'])) {
         kirimJson(401, ['error' => 'Kata sandi sekarang tidak cocok.']);
     }
     $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
     $stmt->execute([
         ':hash' => password_hash($b['password_baru'], PASSWORD_DEFAULT),
-        ':id' => $user['id'],
+        ':id' => (int) $user['id'],
     ]);
     kirimJson(200, ['pesan' => 'Kata sandi berhasil diganti.']);
 }
 
-kirimJson(422, ['error' => 'aksi harus "masuk", "daftar", "profil", atau "ganti_sandi".']);
+kirimJson(422, ['error' => 'aksi harus "masuk", "daftar", "keluar", "profil", atau "ganti_sandi".']);

@@ -2,7 +2,11 @@
  * Siaga Air — aplikasi SPA vanilla (tanpa framework).
  * Bahasa desain: dashboard bersih ala CRM modern (kartu putih, aksen teal air).
  * Routing hash (#/masuk, #/laporan-saya, ...) agar jalan di GitHub Pages.
- * Data tersimpan di localStorage (kunci siaga_air_db_v3).
+ * Dua mode data, dideteksi otomatis lewat api/health.php:
+ * - MODE API (Laragon): health sukses -> semua data dibaca/ditulis ke
+ *   MySQL siaga_air lewat fetch ke folder api/ (sesi PHP).
+ * - MODE LOKAL (GitHub Pages): health gagal -> data di localStorage
+ *   (kunci siaga_air_db_v3), perilaku persis seperti sebelumnya.
  */
 (function () {
   'use strict';
@@ -43,9 +47,130 @@
 
   var db = muatDb();
 
+  /* ---------------- Mode data: API MySQL vs lokal ---------------- */
+
+  var modeApi = false;        // true = terhubung MySQL lewat api/
+  var penggunaApi = null;     // user sesi PHP (mode API)
+  var statistikServer = null; // agregat dari health/bootstrap (mode API)
+  var trenServer = null;      // tren 7 hari dari health (mode API)
+  var modeTerdeteksi = false; // render menunggu deteksi mode selesai
+  var galatHealth = null;     // PHP ada tapi MySQL/schema belum siap
+
+  function dbKosong() {
+    return {
+      users: [], laporan: [], distribusi: [], riwayat: [], notifikasi: [],
+      stok: { kapasitas: 20000, sisa: 13500 }, nomorBerikutnya: 28
+    };
+  }
+
+  function indikatorModeHtml() {
+    return '<div class="indikator-mode' + (modeApi ? ' api' : '') + '">' +
+      '<span class="titik-mode" aria-hidden="true"></span>' +
+      (modeApi
+        ? 'Terhubung ke MySQL (Laragon) &middot; database siaga_air'
+        : 'Mode demo lokal (browser) &middot; data di localStorage' +
+          (galatHealth ? ' &middot; MySQL belum siap, cek api/health.php' : '')) +
+      '</div>';
+  }
+
+  /** fetch JSON same-origin dengan cookie sesi; lempar Error(pesan server). */
+  function apiFetch(jalur, opsi) {
+    opsi = opsi || {};
+    var init = {
+      method: opsi.method || 'GET',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' }
+    };
+    if (opsi.body !== undefined) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opsi.body);
+    }
+    if (opsi.signal) init.signal = opsi.signal;
+    return fetch(jalur, init).then(function (res) {
+      return res.text().then(function (teks) {
+        var data = null;
+        try { data = JSON.parse(teks); } catch (e) { /* bukan JSON */ }
+        if (!res.ok || !data) {
+          var pesan = (data && data.error) ||
+            'Server menjawab ' + res.status + '. Coba lagi sebentar.';
+          var galat = new Error(pesan);
+          galat.status = res.status;
+          galat.data = data;
+          throw galat;
+        }
+        return data;
+      });
+    }, function () {
+      throw new Error('Tidak bisa menghubungi server lokal. Pastikan ' +
+        'Apache dan MySQL di Laragon menyala, lalu coba lagi.');
+    });
+  }
+
+  function terapkanBootstrap(data) {
+    penggunaApi = data.user;
+    statistikServer = data.statistik || statistikServer;
+    if (data.tren) trenServer = data.tren;
+    db = {
+      users: [data.user],
+      laporan: data.laporan || [],
+      distribusi: data.distribusi || [],
+      riwayat: data.riwayat || [],
+      notifikasi: data.notifikasi || [],
+      stok: data.stok || { kapasitas: 20000, sisa: 13500 },
+      nomorBerikutnya: 28
+    };
+  }
+
+  /** Ambil ulang seluruh state dari MySQL setelah mutasi. */
+  function segarkanDariServer() {
+    return apiFetch('api/bootstrap.php').then(function (data) {
+      terapkanBootstrap(data);
+      return data;
+    });
+  }
+
+  /*
+   * Deteksi mode saat halaman dimuat: health sukses -> MODE API
+   * (sekalian ambil bootstrap bila sesi PHP masih hidup), selain itu
+   * MODE LOKAL tanpa error yang mengganggu (GitHub Pages).
+   */
+  function deteksiMode() {
+    var janjiHealth;
+    if (typeof AbortController !== 'undefined') {
+      var kontrol = new AbortController();
+      var batas = setTimeout(function () { kontrol.abort(); }, 3000);
+      janjiHealth = apiFetch('api/health.php', { signal: kontrol.signal })
+        .then(function (data) { clearTimeout(batas); return data; },
+              function (e) { clearTimeout(batas); throw e; });
+    } else {
+      janjiHealth = apiFetch('api/health.php');
+    }
+    return janjiHealth.then(function (data) {
+      if (!data || data.ok !== true) throw new Error('health tidak ok');
+      modeApi = true;
+      statistikServer = data.statistik || null;
+      trenServer = data.tren || null;
+      db = dbKosong();
+      return segarkanDariServer().catch(function () {
+        // Belum masuk (401) itu wajar: tampilkan halaman masuk mode API.
+        penggunaApi = null;
+      });
+    }).catch(function (e) {
+      modeApi = false;
+      penggunaApi = null;
+      // PHP menjawab tapi MySQL/schema belum siap: beri tahu, jangan diam.
+      // Di GitHub Pages health 404 bukan JSON, jadi tidak ada peringatan.
+      if (e && e.data && e.data.ok === false && e.data.error) {
+        galatHealth = e.data.error;
+      }
+      db = muatDb();
+    });
+  }
+
   function sesiEmail() { return localStorage.getItem(KUNCI_SESI); }
 
   function penggunaAktif() {
+    if (modeApi) return penggunaApi;
     var email = sesiEmail();
     if (!email) return null;
     for (var i = 0; i < db.users.length; i++) {
@@ -401,7 +526,7 @@
           menuUmum.map(butirMenu).join('') + '</nav>' +
         '<div class="label-grup">Petugas posko</div>' +
         '<div class="daftar-tim">' + timHtml + '</div>' +
-        '<div class="kaki">' +
+        '<div class="kaki">' + indikatorModeHtml() +
           '<a class="butir-kaki" href="#/profil">' + ikon('roda') +
             '<span>Pengaturan</span></a>' +
           '<button type="button" class="butir-kaki" data-aksi="reset-data">' +
@@ -421,6 +546,9 @@
             '<div id="hasil-cari"></div>' +
           '</div>' +
           '<div class="topbar-kanan">' +
+            '<span class="indikator-topbar' + (modeApi ? ' api' : '') + '">' +
+              '<span class="titik-mode" aria-hidden="true"></span>' +
+              (modeApi ? 'MySQL' : 'Demo lokal') + '</span>' +
             '<span class="tanggal-topbar">' + esc(tanggalTopbar()) + '</span>' +
             '<button type="button" class="tombol-ikon" data-aksi="ganti-tema" ' +
               'aria-label="Ganti mode ' + (gelap ? 'terang' : 'gelap') + '" ' +
@@ -697,9 +825,12 @@
   /* ---------------- Masuk / Daftar ---------------- */
 
   function heroAuth() {
-    var s = window.SIAGA.hitungStatistik(db);
+    var s = (modeApi && statistikServer)
+      ? statistikServer : window.SIAGA.hitungStatistik(db);
     var persenSelesai = s.total ? (s.selesai / s.total) * 100 : 0;
-    var tren = window.SIAGA.trenLaporan(db, tanggalAcuanSkor(), 7);
+    var tren = (modeApi && trenServer && trenServer.length)
+      ? trenServer
+      : window.SIAGA.trenLaporan(db, tanggalAcuanSkor(), 7);
     var maksTren = Math.max.apply(null, tren.map(function (d) { return d.jumlah; }).concat([1]));
     var batangMini = tren.map(function (d) {
       var h = Math.max(8, Math.round(d.jumlah / maksTren * 100));
@@ -729,6 +860,7 @@
       '</div>' +
       '<div class="hero-kaki"><span>' + fmtAngka(s.total) + ' laporan tercatat</span>' +
         '<span>Posko buka 07.00&ndash;17.00 WITA</span></div>' +
+      indikatorModeHtml() +
     '</section>';
   }
 
@@ -1297,9 +1429,14 @@
               '<button type="button" data-aksi="atur-tema" data-tema="gelap"' +
                 (gelap ? ' class="aktif"' : '') + '>Gelap</button>' +
             '</div></div>' +
-          '<div class="catatan"><b>Data demo</b><br>Semua data tersimpan di browser ' +
-            'ini (localStorage). Mereset akan mengembalikan data ke contoh awal: ' +
-            '26 laporan, 6.500 liter tersalurkan, stok tangki seperti semula.</div>' +
+          '<div class="catatan"><b>' + (modeApi ? 'Data MySQL' : 'Data demo') +
+            '</b><br>' + (modeApi
+              ? 'Terhubung ke MySQL (Laragon), database siaga_air. Perubahan di ' +
+                'halaman ini langsung mengubah tabel di phpMyAdmin. Untuk ' +
+                'mengembalikan data contoh awal, impor ulang database/schema.sql.'
+              : 'Semua data tersimpan di browser ini (localStorage). Mereset ' +
+                'akan mengembalikan data ke contoh awal: 26 laporan, 6.500 ' +
+                'liter tersalurkan, stok tangki seperti semula.') + '</div>' +
           '<div class="aksi-dua">' +
             '<button type="button" class="btn btn-merah-garis" data-aksi="reset-data">' +
               'Reset data demo</button>' +
@@ -2121,6 +2258,19 @@
   function setujuiLaporan(id) {
     var laporan = cariLaporan(id);
     if (!laporan) return;
+    if (modeApi) {
+      return apiFetch('api/laporan.php', {
+        method: 'PATCH', body: { id: id, status: 'Disetujui' }
+      }).then(segarkanDariServer).then(function () {
+        return infoDialog('Laporan disetujui',
+          'Laporan ' + id + ' dari ' + laporan.dusun + ', ' + laporan.wilayah +
+          ' telah disetujui di database. Warga menerima notifikasi dan ' +
+          'laporan masuk antrean distribusi.');
+      }).then(function () {
+        if (location.hash.indexOf('#/verifikasi') === 0) location.hash = '#/verifikasi';
+        else render();
+      }).catch(function (e) { toast(e.message); });
+    }
     laporan.status = 'Disetujui';
     tambahRiwayat(id, 'Laporan disetujui', 'Data kebutuhan terverifikasi.');
     tambahNotifikasi(laporan.emailPelapor, id, 'Laporan disetujui',
@@ -2152,6 +2302,16 @@
       inputAlasan.focus();
       return;
     }
+    if (modeApi) {
+      return apiFetch('api/laporan.php', {
+        method: 'PATCH', body: { id: id, status: 'Ditolak', alasan: alasan }
+      }).then(segarkanDariServer).then(function () {
+        return infoDialog('Laporan ditolak',
+          'Laporan ' + id + ' dari ' + laporan.dusun + ', ' + laporan.wilayah +
+          ' telah ditolak. Alasan yang dicatat: ' + alasan);
+      }).then(function () { location.hash = '#/verifikasi'; })
+        .catch(function (e) { toast(e.message); });
+    }
     laporan.status = 'Ditolak';
     tambahRiwayat(id, 'Laporan ditolak', alasan);
     tambahNotifikasi(laporan.emailPelapor, id, 'Laporan ditolak',
@@ -2166,11 +2326,21 @@
   function batalkanLaporan(user, id) {
     var laporan = cariLaporan(id);
     if (!laporan || laporan.status !== 'Menunggu') return;
-    konfirmasi('Batalkan laporan ' + id + '?',
+    return konfirmasi('Batalkan laporan ' + id + '?',
       'Laporan ini akan ditandai Dibatalkan dan tidak lagi masuk antrean ' +
       'verifikasi. Kamu bisa membuat laporan baru kapan pun.',
       'Ya, batalkan').then(function (ya) {
         if (!ya) return;
+        if (modeApi) {
+          return apiFetch('api/laporan.php', {
+            method: 'PATCH', body: { id: id, status: 'Dibatalkan' }
+          }).then(segarkanDariServer).then(function () {
+            toast('Laporan ' + id + ' dibatalkan.');
+            if (location.hash.indexOf('#/detail') === 0) {
+              location.hash = '#/laporan-saya';
+            } else render();
+          }).catch(function (e) { toast(e.message); });
+        }
         laporan.status = 'Dibatalkan';
         tambahRiwayat(id, 'Laporan dibatalkan', 'Dibatalkan oleh pelapor.');
         simpanDb(db);
@@ -2244,6 +2414,19 @@
   function tanganiMasuk() {
     var email = nilai('email').toLowerCase();
     var password = document.getElementById('password').value;
+    if (!email || !password) {
+      return tampilGalat('galat', 'Email dan kata sandi wajib diisi.');
+    }
+    if (modeApi) {
+      return apiFetch('api/auth.php', {
+        method: 'POST', body: { aksi: 'masuk', email: email, password: password }
+      }).then(segarkanDariServer).then(function () {
+        var user = penggunaApi;
+        toast('Selamat datang, ' + user.nama + '.');
+        location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+        render();
+      }).catch(function (e) { tampilGalat('galat', e.message); });
+    }
     var user = null;
     db.users.forEach(function (u) { if (u.email === email) user = u; });
     if (!user || user.password !== password) {
@@ -2272,6 +2455,17 @@
     }
     if (password !== konfirmasi) {
       return tampilGalat('galat', 'Konfirmasi kata sandi tidak sama.');
+    }
+    if (modeApi) {
+      return apiFetch('api/auth.php', {
+        method: 'POST',
+        body: { aksi: 'daftar', nama: nama, email: email,
+                telepon: telepon, password: password }
+      }).then(segarkanDariServer).then(function () {
+        toast('Akun tercatat di database. Selamat datang, ' + nama + '.');
+        location.hash = '#/laporan-saya';
+        render();
+      }).catch(function (e) { tampilGalat('galat', e.message); });
     }
     if (db.users.some(function (u) { return u.email === email; })) {
       return tampilGalat('galat', 'Email sudah terdaftar. Silakan masuk.');
@@ -2319,6 +2513,36 @@
     window.SIAGA.DUSUN.forEach(function (d) {
       if (alamatWilayah.toLowerCase().indexOf(d.toLowerCase()) !== -1) dusun = d;
     });
+
+    if (modeApi) {
+      var muatan = {
+        pelapor: namaPelapor, wilayah: wilayah, dusun: dusun,
+        alamat_wilayah: alamatWilayah, anggota_keluarga: anggotaKeluarga,
+        keluarga: keluarga, kebutuhan_liter: kebutuhan, kondisi: kondisi,
+        deskripsi: deskripsi, kontak: namaPelapor,
+        telepon: user.telepon || '', foto: fotoSementara
+      };
+      var janji = editId
+        ? apiFetch('api/laporan.php', {
+            method: 'PUT',
+            body: Object.assign({ id: editId }, muatan)
+          }).then(function () { return { id: editId }; })
+        : apiFetch('api/laporan.php', { method: 'POST', body: muatan });
+      return janji.then(function (hasil) {
+        return segarkanDariServer().then(function () { return hasil; });
+      }).then(function (hasil) {
+        if (editId) {
+          toast('Perubahan laporan ' + editId + ' tersimpan di database.');
+          location.hash = '#/detail/' + editId;
+        } else {
+          return infoDialog('Laporan terkirim',
+            'Laporan ' + hasil.id + ' sudah tercatat di database MySQL dan ' +
+            'menunggu verifikasi. Cek tabel laporan di phpMyAdmin untuk ' +
+            'melihat baris barunya.')
+            .then(function () { location.hash = '#/detail/' + hasil.id; });
+        }
+      }).catch(function (e) { tampilGalat('galat', e.message); });
+    }
 
     if (editId) {
       var laporan = cariLaporan(editId);
@@ -2376,6 +2600,14 @@
     if (!/^[0-9+\-\s]{9,16}$/.test(telepon)) {
       return tampilGalat('galat-profil', 'Nomor telepon sepertinya tidak valid.');
     }
+    if (modeApi) {
+      return apiFetch('api/auth.php', {
+        method: 'POST', body: { aksi: 'profil', nama: nama, telepon: telepon }
+      }).then(segarkanDariServer).then(function () {
+        toast('Data diri tersimpan di database, ' + nama + '.');
+        render();
+      }).catch(function (e) { tampilGalat('galat-profil', e.message); });
+    }
     user.nama = nama;
     user.telepon = telepon;
     simpanDb(db);
@@ -2387,7 +2619,7 @@
     var lama = document.getElementById('sandi-lama').value;
     var baru = document.getElementById('sandi-baru').value;
     var ulang = document.getElementById('sandi-ulang').value;
-    if (lama !== user.password) {
+    if (!modeApi && lama !== user.password) {
       return tampilGalat('galat-sandi', 'Kata sandi sekarang tidak cocok.');
     }
     if (baru.length < 6) {
@@ -2398,6 +2630,15 @@
     }
     if (baru !== ulang) {
       return tampilGalat('galat-sandi', 'Ulangi kata sandi baru tidak sama.');
+    }
+    if (modeApi) {
+      return apiFetch('api/auth.php', {
+        method: 'POST',
+        body: { aksi: 'ganti_sandi', password_lama: lama, password_baru: baru }
+      }).then(function () {
+        toast('Kata sandi berhasil diganti.');
+        render();
+      }).catch(function (e) { tampilGalat('galat-sandi', e.message); });
     }
     user.password = baru;
     simpanDb(db);
@@ -2414,6 +2655,34 @@
     var laporan = cariLaporan(laporanId);
     if (!laporan || !(volume >= 50)) {
       return tampilGalat('galat', 'Pilih laporan dan isi volume minimal 50 liter.');
+    }
+
+    if (modeApi) {
+      var muatanDistribusi = {
+        laporan_id: laporanId, tanggal: tanggal, volume_liter: volume,
+        petugas: petugas, status_penyaluran: statusPenyaluran
+      };
+      var janjiDistribusi = editDistribusiId
+        ? apiFetch('api/distribusi.php', {
+            method: 'PUT',
+            body: Object.assign({ id: editDistribusiId }, muatanDistribusi)
+          })
+        : apiFetch('api/distribusi.php', {
+            method: 'POST', body: muatanDistribusi
+          });
+      return janjiDistribusi.then(segarkanDariServer).then(function () {
+        editDistribusiId = null;
+        return infoDialog(
+          statusPenyaluran === 'Terjadwal'
+            ? 'Jadwal penyaluran dicatat' : 'Penyaluran dicatat',
+          statusPenyaluran === 'Terjadwal'
+            ? 'Tangki ' + fmtAngka(volume) + ' liter untuk ' + laporanId +
+              ' dijadwalkan pada ' + fmtTanggal(tanggal) + ' di database.'
+            : 'Penyaluran ' + laporanId + ' sebesar ' + fmtAngka(volume) +
+              ' liter tercatat selesai di database. Sisa stok tangki ' +
+              fmtAngka(db.stok.sisa) + ' liter.');
+      }).then(function () { render(); })
+        .catch(function (e) { tampilGalat('galat', e.message); });
     }
 
     var catatan = null;
@@ -2501,6 +2770,14 @@
       toast('Isi jumlah pengisian minimal 50 liter.');
       return;
     }
+    if (modeApi) {
+      return apiFetch('api/distribusi.php', {
+        method: 'POST', body: { aksi: 'isi_stok', volume_liter: liter }
+      }).then(segarkanDariServer).then(function () {
+        toast('Stok tangki sekarang ' + fmtAngka(db.stok.sisa) + ' liter.');
+        render();
+      }).catch(function (e) { toast(e.message); });
+    }
     var sebelum = db.stok.sisa;
     db.stok.sisa = Math.min(db.stok.kapasitas, db.stok.sisa + liter);
     simpanDb(db);
@@ -2512,18 +2789,41 @@
 
   /* ---------------- Kejadian (event delegation) ---------------- */
 
+  function denganLoading(tombol, janji) {
+    if (!janji || typeof janji.then !== 'function') return janji;
+    if (tombol) {
+      tombol.disabled = true;
+      tombol.setAttribute('aria-busy', 'true');
+    }
+    return janji.then(function (hasil) {
+      if (tombol && document.contains(tombol)) {
+        tombol.disabled = false;
+        tombol.removeAttribute('aria-busy');
+      }
+      return hasil;
+    }, function (galat) {
+      if (tombol && document.contains(tombol)) {
+        tombol.disabled = false;
+        tombol.removeAttribute('aria-busy');
+      }
+      throw galat;
+    });
+  }
+
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || !form.id) return;
     var user = penggunaAktif();
     e.preventDefault();
-    if (form.id === 'form-masuk') tanganiMasuk();
-    else if (form.id === 'form-daftar') tanganiDaftar();
-    else if (form.id === 'form-laporan' && user) tanganiFormLaporan(user, form);
-    else if (form.id === 'form-profil' && user) tanganiProfil(user);
-    else if (form.id === 'form-sandi' && user) tanganiGantiSandi(user);
-    else if (form.id === 'form-distribusi') tanganiDistribusi();
-    else if (form.id === 'form-isi-stok') tanganiIsiStok();
+    var janji = null;
+    if (form.id === 'form-masuk') janji = tanganiMasuk();
+    else if (form.id === 'form-daftar') janji = tanganiDaftar();
+    else if (form.id === 'form-laporan' && user) janji = tanganiFormLaporan(user, form);
+    else if (form.id === 'form-profil' && user) janji = tanganiProfil(user);
+    else if (form.id === 'form-sandi' && user) janji = tanganiGantiSandi(user);
+    else if (form.id === 'form-distribusi') janji = tanganiDistribusi();
+    else if (form.id === 'form-isi-stok') janji = tanganiIsiStok();
+    denganLoading(form.querySelector('button[type="submit"]'), janji);
   });
 
   document.addEventListener('input', function (e) {
@@ -2616,10 +2916,22 @@
     var user = penggunaAktif();
 
     if (aksi === 'keluar') {
-      localStorage.removeItem(KUNCI_SESI);
       panelNotifTerbuka = false;
-      toast('Kamu sudah keluar.');
-      location.hash = '#/masuk';
+      if (modeApi) {
+        denganLoading(tombol, apiFetch('api/auth.php', {
+          method: 'POST', body: { aksi: 'keluar' }
+        }).catch(function (e) { toast(e.message); }).then(function () {
+          penggunaApi = null;
+          db = dbKosong();
+          toast('Kamu sudah keluar.');
+          location.hash = '#/masuk';
+          render();
+        }));
+      } else {
+        localStorage.removeItem(KUNCI_SESI);
+        toast('Kamu sudah keluar.');
+        location.hash = '#/masuk';
+      }
     } else if (aksi === 'lihat-sandi') {
       var input = document.getElementById(tombol.getAttribute('data-target'));
       if (input) {
@@ -2646,6 +2958,11 @@
       infoDialog('Lupa kata sandi',
         'Hubungi admin desa di balai desa untuk bantuan pemulihan akun. ' +
         'Bawa identitas supaya petugas bisa memastikan akun itu milikmu.');
+    } else if (aksi === 'reset-data' && modeApi) {
+      infoDialog('Data tersimpan di MySQL',
+        'Saat ini terhubung ke MySQL (Laragon), jadi reset tidak menghapus ' +
+        'database dari halaman ini. Untuk mengembalikan data contoh awal, ' +
+        'impor ulang database/schema.sql lewat phpMyAdmin (tab Import).');
     } else if (aksi === 'reset-data') {
       konfirmasi('Reset data demo?',
         'Semua akun terdaftar, laporan, foto, notifikasi, dan catatan penyaluran ' +
@@ -2677,26 +2994,40 @@
       panelNotifTerbuka = !panelNotifTerbuka;
       render();
     } else if (aksi === 'tandai-semua-dibaca' && user) {
-      db.notifikasi.forEach(function (n) {
-        if (n.email === user.email) n.dibaca = true;
-      });
-      simpanDb(db);
-      render();
+      if (modeApi) {
+        denganLoading(tombol, apiFetch('api/notifikasi.php', {
+          method: 'PATCH', body: { semua: true }
+        }).then(segarkanDariServer).then(function () { render(); })
+          .catch(function (e) { toast(e.message); }));
+      } else {
+        db.notifikasi.forEach(function (n) {
+          if (n.email === user.email) n.dibaca = true;
+        });
+        simpanDb(db);
+        render();
+      }
     } else if (aksi === 'buka-notif') {
       var idNotif = Number(tombol.getAttribute('data-id'));
-      db.notifikasi.forEach(function (n) {
-        if (n.id === idNotif) n.dibaca = true;
-      });
-      simpanDb(db);
       panelNotifTerbuka = false;
-      // Navigasi hash ditangani tautan; render ulang bila hash tidak berubah.
-      setTimeout(render, 0);
+      if (modeApi) {
+        apiFetch('api/notifikasi.php', {
+          method: 'PATCH', body: { id: idNotif }
+        }).then(segarkanDariServer).then(function () { render(); })
+          .catch(function (e) { toast(e.message); });
+      } else {
+        db.notifikasi.forEach(function (n) {
+          if (n.id === idNotif) n.dibaca = true;
+        });
+        simpanDb(db);
+        // Navigasi hash ditangani tautan; render ulang bila hash tidak berubah.
+        setTimeout(render, 0);
+      }
     } else if (aksi === 'setujui') {
-      setujuiLaporan(tombol.getAttribute('data-id'));
+      denganLoading(tombol, setujuiLaporan(tombol.getAttribute('data-id')));
     } else if (aksi === 'tolak') {
-      tolakLaporan(tombol.getAttribute('data-id'));
+      denganLoading(tombol, tolakLaporan(tombol.getAttribute('data-id')));
     } else if (aksi === 'batalkan-laporan' && user) {
-      batalkanLaporan(user, tombol.getAttribute('data-id'));
+      denganLoading(tombol, batalkanLaporan(user, tombol.getAttribute('data-id')));
     } else if (aksi === 'pakai-estimasi') {
       var estimasi = perbaruiKalkulator(true);
       toast(estimasi >= 50
@@ -2746,6 +3077,15 @@
         'dan warga menerima notifikasi.',
         'Ya, sudah disalurkan').then(function (ya) {
           if (!ya) return;
+          if (modeApi) {
+            return apiFetch('api/distribusi.php', {
+              method: 'PATCH', body: { id: idSelesai }
+            }).then(segarkanDariServer).then(function () {
+              toast('Penyaluran ' + catatanSelesai.laporanId +
+                ' selesai. Sisa stok ' + fmtAngka(db.stok.sisa) + ' liter.');
+              render();
+            }).catch(function (e) { toast(e.message); });
+          }
           if (selesaikanDistribusi(catatanSelesai)) {
             simpanDb(db);
             toast('Penyaluran ' + catatanSelesai.laporanId +
@@ -2768,6 +3108,15 @@
           ? ' dan stok tangki dikembalikan' : '') + '.',
         'Ya, hapus').then(function (ya) {
           if (!ya) return;
+          if (modeApi) {
+            return apiFetch('api/distribusi.php', {
+              method: 'DELETE', body: { id: idHapus }
+            }).then(segarkanDariServer).then(function () {
+              if (editDistribusiId === idHapus) editDistribusiId = null;
+              toast('Catatan penyaluran dihapus dari database.');
+              render();
+            }).catch(function (e) { toast(e.message); });
+          }
           if (catatanHapus.status === 'Selesai') {
             db.stok.sisa = Math.min(db.stok.kapasitas,
               db.stok.sisa + (Number(catatanHapus.volumeLiter) || 0));
@@ -2807,6 +3156,7 @@
   /* ---------------- Routing ---------------- */
 
   function render() {
+    if (!modeTerdeteksi) return;
     var hash = location.hash || '#/masuk';
     var bagian = hash.replace(/^#\//, '').split('/');
     var rute = bagian[0] || 'masuk';
@@ -2871,11 +3221,24 @@
     panelNotifTerbuka = false;
     render();
   });
-  render();
+
+  app.innerHTML = '<div class="auth"><section class="auth-panel">' +
+    '<div class="auth-form"><p class="sub">Memuat Siaga Air...</p>' +
+    '</div></section></div>';
+  var janjiSiap = deteksiMode().then(function () {
+    modeTerdeteksi = true;
+    render();
+    if (galatHealth) {
+      toast('MySQL belum siap: ' + galatHealth +
+        ' Sementara memakai mode demo lokal.');
+    }
+  });
 
   // Kait kecil untuk pengujian otomatis (tidak dipakai tampilan).
   window.SIAGA_APP = {
     render: render,
+    siap: janjiSiap,
+    modeApi: function () { return modeApi; },
     getDb: function () { return db; },
     cariGlobal: cariGlobal,
     penyaluranRekap: penyaluranRekap,

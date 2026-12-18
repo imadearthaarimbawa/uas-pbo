@@ -961,6 +961,35 @@ html[data-tema="gelap"] .toast { color: #161714; }
   .aksi-dua .btn { flex-basis: 100%; }
 }
 
+/* Indikator mode data: API MySQL (Laragon) vs demo lokal (browser) */
+.indikator-mode {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; line-height: 1.45; color: var(--teks-2);
+  background: var(--muted); border: 1px solid var(--garis);
+  border-radius: 10px; padding: 9px 11px; margin: 4px 0 10px;
+}
+.auth-hero .indikator-mode {
+  background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28);
+  color: #eaf4f2; margin: 14px 0 0;
+}
+.titik-mode {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: #c98a2d;
+}
+.indikator-mode.api .titik-mode, .indikator-topbar.api .titik-mode {
+  background: #3fa45b;
+}
+.indikator-topbar {
+  display: none; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--teks-2);
+  background: var(--muted); border: 1px solid var(--garis);
+  border-radius: 999px; padding: 5px 10px; white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .indikator-topbar { display: inline-flex; }
+}
+button[disabled] { opacity: 0.55; cursor: wait; }
+
 /* ---------------- Cetak ---------------- */
 
 @media print {
