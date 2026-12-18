@@ -11,8 +11,9 @@ rekapitulasi.
 
 Identitas visualnya **"buku catatan posko"**: tinta petrol di atas kertas
 hangat, garis kontur terasering subak, stempel status yang sedikit miring,
-label mono huruf kapital, tipografi display serif (Fraunces) berpadu IBM
-Plex Sans/Mono, dan ikon garis SVG buatan sendiri. Halaman masuk berupa
+label mono huruf kapital, tipografi Poppins untuk judul berpadu Inter
+untuk teks antarmuka (JetBrains Mono untuk ID dan angka), dan ikon garis
+SVG buatan sendiri. Halaman masuk berupa
 poster editorial dengan ledger statistik dan ticker jadwal tangki; dasbor
 petugas punya grafik tren, donat status, dan peta skematik dusun Desa Ban
 yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global

@@ -24,9 +24,9 @@
   --ungu: #5d4a7a;
   --bayangan: 4px 4px 0 rgba(12, 43, 46, 0.9);
   --bayangan-lembut: 3px 3px 0 rgba(12, 43, 46, 0.18);
-  --serif: "Fraunces", Georgia, "Times New Roman", serif;
-  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --display: "Poppins", "Inter", system-ui, -apple-system, Arial, sans-serif;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 }
 
 html[data-tema="gelap"] {
@@ -86,7 +86,7 @@ p { margin: 0 0 12px; }
 .logo { display: inline-flex; align-items: center; gap: 10px; }
 .logo svg { flex: none; }
 .logo-teks {
-  font-family: var(--serif); font-weight: 900; font-size: 21px;
+  font-family: var(--display); font-weight: 800; font-size: 21px;
   letter-spacing: 0.01em; line-height: 1;
 }
 .logo-teks small {
@@ -170,7 +170,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
   padding: 22px;
 }
 .kartu h2.kartu-judul {
-  font-family: var(--serif); font-weight: 800; font-size: 21px; margin-bottom: 4px;
+  font-family: var(--display); font-weight: 800; font-size: 21px; margin-bottom: 4px;
 }
 .kartu .kartu-sub { color: var(--tinta-redup); font-size: 14px; margin-bottom: 16px; }
 .jarak-atas { margin-top: 20px; }
@@ -236,9 +236,9 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
   letter-spacing: 0.3em; text-transform: uppercase; color: var(--marigold);
 }
 .poster-judul h1 {
-  font-family: var(--serif); font-weight: 900;
-  font-size: clamp(64px, 9.5vw, 128px); line-height: 0.92;
-  letter-spacing: -0.01em; margin: 10px 0 6px; text-transform: uppercase;
+  font-family: var(--display); font-weight: 800;
+  font-size: clamp(56px, 8.5vw, 116px); line-height: 0.98;
+  letter-spacing: -0.03em; margin: 10px 0 6px; text-transform: uppercase;
 }
 .poster-judul h1 .garis-bawah {
   display: block; color: transparent;
@@ -257,7 +257,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
 .ledger-poster .sel { padding: 16px 14px 18px; border-right: 1px solid rgba(244,239,227,0.25); }
 .ledger-poster .sel:last-child { border-right: none; }
 .ledger-poster .nilai {
-  font-family: var(--serif); font-weight: 800; font-size: 30px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 30px; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .ledger-poster .nilai small { font-size: 15px; color: var(--marigold); }
@@ -301,7 +301,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
   font-family: var(--mono); font-size: 12px; color: var(--tinta-redup);
 }
 .auth-form h2 {
-  font-family: var(--serif); font-weight: 900; font-size: 34px; margin: 0;
+  font-family: var(--display); font-weight: 800; font-size: 34px; margin: 0;
 }
 .auth-form .sub { color: var(--tinta-redup); margin: 10px 0 24px; }
 .auth-form .btn-utama { width: 100%; padding: 14px; font-size: 16px; }
@@ -458,7 +458,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
   display: flex; justify-content: space-between; align-items: center;
   padding: 13px 16px; border-bottom: 1.5px solid var(--garis-tegas);
 }
-.panel-notif .kepala-notif b { font-family: var(--serif); font-size: 18px; }
+.panel-notif .kepala-notif b { font-family: var(--display); font-size: 18px; }
 .panel-notif .kepala-notif button {
   background: none; border: none; cursor: pointer; font-family: var(--mono);
   font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em;
@@ -492,7 +492,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
   border-bottom: 2.5px solid var(--garis-tegas); padding-bottom: 16px;
 }
 .judul-baris h1 {
-  font-family: var(--serif); font-weight: 900; font-size: clamp(30px, 4vw, 44px);
+  font-family: var(--display); font-weight: 800; font-size: clamp(30px, 4vw, 44px);
   margin-bottom: 4px; letter-spacing: -0.01em;
 }
 .judul-baris .sub { color: var(--tinta-redup); margin: 0; max-width: 62ch; }
@@ -506,7 +506,7 @@ html[data-tema="gelap"] .btn-tinta { background: var(--marigold); color: #0c2b2e
 .strip-kpi .sel-kpi { padding: 16px 16px 14px; border-right: 1px solid var(--garis); }
 .strip-kpi .sel-kpi:last-child { border-right: none; }
 .strip-kpi .nilai {
-  font-family: var(--serif); font-weight: 800; font-size: 32px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 32px; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .strip-kpi .nilai small { font-size: 16px; color: var(--terra); }
@@ -562,7 +562,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
   border: 1.5px dashed var(--garis);
 }
 .kosong .judul-kosong {
-  font-family: var(--serif); font-weight: 800; font-size: 20px;
+  font-family: var(--display); font-weight: 800; font-size: 20px;
   color: var(--tinta); display: block; margin-bottom: 6px;
 }
 .kosong svg { margin-bottom: 10px; color: var(--tinta-redup); }
@@ -607,12 +607,12 @@ table.tabel tr.terpilih { background: var(--air-muda); }
   letter-spacing: 0.2em; text-transform: uppercase; color: var(--marigold);
 }
 .sorotan .judul-sorotan {
-  font-family: var(--serif); font-weight: 800; font-size: 26px; line-height: 1.15;
+  font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.15;
 }
 .sorotan .ket-sorotan { color: #c9d4c2; }
 .sorotan .hitung-mundur { margin-left: auto; text-align: right; position: relative; z-index: 1; }
 .sorotan .hitung-mundur .besar {
-  font-family: var(--serif); font-weight: 900; font-size: 42px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 42px; line-height: 1;
   color: var(--marigold); font-variant-numeric: tabular-nums;
 }
 .sorotan .hitung-mundur .kecil {
@@ -677,7 +677,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
 
 /* ---------- Skor prioritas ---------- */
 .skor-besar {
-  font-family: var(--serif); font-weight: 900; font-size: 58px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 58px; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .skor-besar small { font-size: 22px; color: var(--tinta-redup); font-weight: 600; }
@@ -706,7 +706,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
 /* ---------- Tips / langkah ---------- */
 .tips-item { display: flex; gap: 14px; margin-top: 16px; }
 .tips-item .no-tips {
-  font-family: var(--serif); font-weight: 900; font-size: 26px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1;
   color: var(--terra); flex: none; width: 30px;
 }
 .tips-item b { display: block; }
@@ -727,7 +727,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
   border-top: 1px dashed var(--garis); padding-top: 12px;
 }
 .kalkulator .hasil-kalkulator .nilai {
-  font-family: var(--serif); font-weight: 900; font-size: 34px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .kalkulator .rumus { font-family: var(--mono); font-size: 12.5px; color: var(--tinta-redup); }
@@ -758,7 +758,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
 .legenda .kotak { width: 13px; height: 13px; border: 1.5px solid var(--garis-tegas); flex: none; }
 .donat-bungkus { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .donat-tengah {
-  font-family: var(--serif); font-weight: 900; font-size: 30px; fill: var(--tinta);
+  font-family: var(--display); font-weight: 800; font-size: 30px; fill: var(--tinta);
 }
 .donat-tengah-kecil {
   font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.14em;
@@ -811,7 +811,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
 .butir-antrean:last-child { border-bottom: none; }
 .butir-antrean:hover { background: var(--kertas-2); }
 .butir-antrean .skor-antrean {
-  font-family: var(--serif); font-weight: 900; font-size: 28px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1;
   color: var(--terra); flex: none; width: 46px; text-align: center;
 }
 .butir-antrean .skor-antrean small {
@@ -839,7 +839,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
 .alur-langkah .langkah { padding: 18px; border-right: 1px solid var(--garis); background: var(--lembar); }
 .alur-langkah .langkah:last-child { border-right: none; }
 .alur-langkah .no-langkah {
-  font-family: var(--serif); font-weight: 900; font-size: 38px; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: 38px; line-height: 1;
   color: transparent; -webkit-text-stroke: 1.6px var(--terra);
 }
 .alur-langkah b { display: block; margin: 10px 0 4px; }
@@ -862,7 +862,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
   letter-spacing: 0.2em; text-transform: uppercase; color: var(--terra);
   margin-bottom: 8px;
 }
-.dialog h3 { font-family: var(--serif); font-weight: 900; font-size: 24px; }
+.dialog h3 { font-family: var(--display); font-weight: 800; font-size: 24px; }
 .dialog p { color: var(--tinta-2); }
 .dialog-aksi { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; flex-wrap: wrap; }
 
@@ -990,7 +990,7 @@ table.tabel tr.terpilih { background: var(--air-muda); }
     padding-bottom: 10px; margin-bottom: 18px;
   }
   .kepala-cetak .nama-posko {
-    font-family: var(--serif); font-weight: 900; font-size: 26px;
+    font-family: var(--display); font-weight: 800; font-size: 26px;
     text-transform: uppercase;
   }
   .kepala-cetak .ket-cetak {
