@@ -1,4 +1,4 @@
-# Siaga Air — Posko Bantuan Air Bersih Desa Ban
+# Siaga Air — Bantuan Air Bersih Desa Ban
 
 Aplikasi web pelaporan dan penyaluran bantuan air bersih untuk warga
 **Desa Ban, Kubu, Karangasem, Bali**. Dibuat untuk tugas **UAS PBO**
@@ -9,15 +9,20 @@ Warga bisa melaporkan kebutuhan air bersih, petugas memverifikasi laporan
 dengan rekomendasi skor prioritas, mencatat penyaluran, dan melihat
 rekapitulasi.
 
-Identitas visualnya **"buku catatan posko"**: tinta petrol di atas kertas
-hangat, garis kontur terasering subak, stempel status yang sedikit miring,
-label mono huruf kapital, tipografi Poppins untuk judul berpadu Inter
-untuk teks antarmuka (JetBrains Mono untuk ID dan angka), dan ikon garis
-SVG buatan sendiri. Halaman masuk berupa
-poster editorial dengan ledger statistik dan ticker jadwal tangki; dasbor
-petugas punya grafik tren, donat status, dan peta skematik dusun Desa Ban
-yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global
-(tombol `/`), notifikasi kabar posko, dan tampilan mobile dengan tab bawah.
+Bahasa desainnya mengikuti dashboard CRM modern ala Ronas IT: latar
+off-white hangat `#F7F7F1`, kartu putih radius 16–20px dengan border
+hairline `#E7E4DE` tanpa shadow, tombol primer hitam, dan satu aksen teal
+air (`#0E6E6E`) yang dipakai hemat untuk hero card, grafik, dan indikator
+aktif. Tipografinya Plus Jakarta Sans untuk judul dan angka besar,
+Inter untuk teks antarmuka, JetBrains Mono hanya untuk ID laporan.
+Shell-nya sidebar putih bergrup menu dengan daftar petugas posko
+(avatar + titik presence), topbar pencarian pill + blok user, kartu KPI
+berlabel abu dengan delta, grafik batang berpasangan hitam + teal
+berarsir, gauge tick setengah lingkaran, line chart berfade, board
+kanban laporan per status (toggle Tabel/Board di Laporan saya dan
+Verifikasi), peta skematik dusun Desa Ban yang bisa diklik untuk
+menyaring, mode gelap charcoal hangat, pencarian global (tombol `/`),
+notifikasi, dan tampilan mobile dengan tab menu yang bisa digeser.
 
 ## Fitur
 
@@ -25,7 +30,7 @@ yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global
 
 - Pencarian global di topbar (ID laporan, nama pelapor, dusun/wilayah)
   dengan hasil dropdown; tombol `/` untuk fokus, Enter membuka hasil pertama
-- Notifikasi kabar posko (lonceng + badge belum dibaca): terbentuk saat
+- Notifikasi (lonceng + badge belum dibaca): terbentuk saat
   status laporan berubah, bisa ditandai semua dibaca
 - Mode gelap/terang tersimpan, halaman bantuan/FAQ + alur penanganan,
   profil (ubah nama/telepon, ganti kata sandi), reset data demo,
@@ -34,9 +39,11 @@ yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global
 **Ruang Warga**
 
 - Daftar akun & masuk (ada tombol isi akun demo)
-- **Laporan saya** — pencarian teks, saringan status, urutan
-  terbaru/terlama/kebutuhan terbesar; status Menunggu, Disetujui,
-  Ditangani, Selesai, Ditolak, Dibatalkan
+- **Laporan saya** — hero card penyaluran berjalan, kartu KPI, pencarian
+  teks, saringan status berbentuk segmented tabs, urutan
+  terbaru/terlama/kebutuhan terbesar, dan toggle tampilan **Tabel/Board**
+  (kanban per status); status Menunggu, Disetujui, Ditangani, Selesai,
+  Ditolak, Dibatalkan
 - **Buat laporan** — kalkulator estimasi kebutuhan (anggota per keluarga x
   keluarga terdampak x liter/orang/hari, patokan 20 L) yang mengisi field
   kebutuhan, unggah foto kondisi (diperkecil otomatis, tampil di detail),
@@ -48,14 +55,17 @@ yang bisa diklik untuk menyaring laporan. Ada mode gelap, pencarian global
 
 **Ruang Petugas**
 
-- **Dasbor** — strip KPI ledger, grafik tren laporan 7 hari, donat
+- **Dasbor** — hero card teal total air disalurkan, kartu KPI berdelta,
+  baris analitik 3 kartu (batang berpasangan hitam + teal berarsir,
+  gauge tick penyelesaian, line chart volume air berfade), donat
   komposisi status, **peta skematik dusun** Desa Ban yang bisa diklik
   untuk menyaring, antrean prioritas terurut skor, jadwal tangki terdekat
-- **Verifikasi** — saringan semua/menunggu/sudah diputuskan, antrean urut
-  skor prioritas 0–12, panel detail termasuk foto dan keterangan,
+- **Verifikasi** — saringan semua/menunggu/sudah diputuskan, toggle
+  **Tabel/Board** kanban per status, antrean urut skor prioritas 0–12
+  dengan gauge skor, panel detail termasuk foto dan keterangan,
   **Rekomendasi prioritas**, Tolak/Setujui (menolak wajib alasan),
   riwayat keputusan terakhir
-- **Distribusi** — indikator **stok tangki** (kapasitas 20.000 L, sisa
+- **Distribusi** — gauge **stok tangki** (kapasitas 20.000 L, sisa
   berkurang saat realisasi, bisa isi ulang), jadwal mendatang dengan
   tombol *Tandai selesai*, ubah/hapus catatan penyaluran, form catat
   penyaluran Terjadwal/Selesai (rencana dan realisasi dipisahkan)
@@ -176,10 +186,10 @@ uas-pbo/
 
 ## Layar
 
-Masuk (poster posko) · Daftar akun · Laporan saya · Buat laporan ·
+Masuk (panel hero) · Daftar akun · Laporan saya · Buat laporan ·
 Ubah laporan · Detail laporan · Bantuan/FAQ · Profil · Dasbor petugas ·
 Verifikasi · Distribusi · Rekapitulasi — masing-masing versi web dan
-mobile responsif (tab bawah, daftar ledger), plus dialog konfirmasi
+mobile responsif (tab menu geser, daftar ringkas, board geser horizontal), plus dialog konfirmasi
 untuk setujui/tolak/batalkan/reset data.
 
 Data pada aplikasi ini adalah **data simulasi** untuk keperluan tugas.

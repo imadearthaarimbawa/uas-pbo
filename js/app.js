@@ -1,6 +1,6 @@
 /*
  * Siaga Air — aplikasi SPA vanilla (tanpa framework).
- * Konsep: buku catatan posko bantuan air Desa Ban, Karangasem.
+ * Bahasa desain: dashboard bersih ala CRM modern (kartu putih, aksen teal air).
  * Routing hash (#/masuk, #/laporan-saya, ...) agar jalan di GitHub Pages.
  * Data tersimpan di localStorage (kunci siaga_air_db_v3).
  */
@@ -210,7 +210,20 @@
     panah: '<path d="M5 12h14M14 6l6 6-6 6"/>',
     kembali: '<path d="M19 12H5M10 6l-6 6 6 6"/>',
     unduh: '<path d="M12 4v11M7 11l5 5 5-5M4.5 20h15"/>',
-    kalender: '<rect x="4" y="5.5" width="16" height="15"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'
+    kalender: '<rect x="4" y="5.5" width="16" height="15"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+    kebab: '<circle cx="12" cy="5" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.1" fill="currentColor" stroke="none"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+    pengguna: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c1.1-3 3.1-4.5 5.5-4.5s4.4 1.5 5.5 4.5"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.8 15.3c1.6.7 2.8 2.1 3.5 4.2"/>',
+    roda: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+    papan: '<rect x="3.5" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="15.5" y="4" width="5" height="13" rx="1"/>',
+    daftar: '<path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    jam: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    pesan: '<path d="M4 5.5h16v11H9l-5 4z"/>',
+    centang: '<path d="m4.5 12.5 5 5 10-11"/>',
+    silang: '<path d="M6 6l12 12M18 6L6 18"/>',
+    naik: '<path d="M4 16.5 9.5 11l3.5 3.5L19.5 8"/><path d="M14.5 7.5h5v5"/>',
+    turun: '<path d="M4 7.5 9.5 13l3.5-3.5L19.5 16"/><path d="M14.5 16.5h5v-5"/>'
   };
 
   function ikon(nama, kelas) {
@@ -218,35 +231,32 @@
       '" viewBox="0 0 24 24" aria-hidden="true">' + (IKON[nama] || '') + '</svg>';
   }
 
-  // Garis kontur terasering subak: kurva bertumpuk tidak beraturan.
-  function konturSvg(kelas) {
-    var garis = '';
-    var dasar = [
-      'M-20 150 C 120 118, 220 168, 360 140 S 620 108, 780 146',
-      'M-20 128 C 130 96, 240 146, 380 118 S 630 88, 780 124',
-      'M-20 106 C 140 76, 260 124, 400 98 S 640 70, 780 102',
-      'M-20 86 C 150 58, 280 104, 420 80 S 650 54, 780 82',
-      'M-20 67 C 160 42, 300 86, 440 64 S 660 40, 780 63',
-      'M-20 49 C 170 27, 320 68, 460 49 S 670 28, 780 46',
-      'M-20 33 C 180 14, 340 52, 480 36 S 680 18, 780 31',
-      'M-20 19 C 190 3, 360 38, 500 24 S 690 8, 780 18'
-    ];
-    dasar.forEach(function (d, i) {
-      garis += '<path d="' + d + '" fill="none" stroke="currentColor" ' +
-        'stroke-width="' + (i % 3 === 0 ? 2 : 1.2) + '"/>';
-    });
-    return '<svg class="' + kelas + '" viewBox="0 0 760 170" ' +
-      'preserveAspectRatio="none" aria-hidden="true">' + garis + '</svg>';
+  function logo(terang) {
+    return '<span class="logo">' +
+      '<span class="logo-mark' + (terang ? ' terang' : '') + '">' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="M12 3.5c2.8 3.6 5 6.4 5 9.3a5 5 0 1 1-10 0c0-2.9 2.2-5.7 5-9.3z" ' +
+      'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '</svg></span>' +
+      '<span class="logo-teks">Siaga Air<small>Desa Ban &middot; Karangasem</small></span></span>';
   }
 
-  function logo() {
-    return '<span class="logo">' +
-      '<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">' +
-      '<rect width="32" height="32" fill="none" stroke="#e9b44c" stroke-width="1.6"/>' +
-      '<path d="M16 5c3.5 4.4 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.5-6.6 6-11z" ' +
-      'fill="none" stroke="#f4efe3" stroke-width="1.8"/>' +
-      '<path d="M6 27h20" stroke="#e9b44c" stroke-width="1.8"/></svg>' +
-      '<span class="logo-teks">Siaga Air<small>Posko Desa Ban</small></span></span>';
+  var WARNA_AVATAR = ['#0e6e6e', '#083f3f', '#7fb5b0', '#2c5a7c', '#8a5a12', '#5d4a7a'];
+  function inisial(nama) {
+    var kata = String(nama || '?').trim().split(/\s+/);
+    return ((kata[0] || '?')[0] + (kata.length > 1 ? kata[kata.length - 1][0] : '')).toUpperCase();
+  }
+  function avatar(nama, kelas) {
+    var hash = 0;
+    String(nama || '').split('').forEach(function (c) { hash += c.charCodeAt(0); });
+    return '<span class="avatar' + (kelas ? ' ' + kelas : '') +
+      '" style="background:' + WARNA_AVATAR[hash % WARNA_AVATAR.length] +
+      '" aria-hidden="true">' + esc(inisial(nama)) + '</span>';
+  }
+  function tumpukanAvatar(namaDaftar) {
+    return '<span class="tumpukan-avatar">' + namaDaftar.map(function (n) {
+      return avatar(n, 'kecil');
+    }).join('') + '</span>';
   }
 
   /* ---------------- Toast & dialog ---------------- */
@@ -298,6 +308,8 @@
   var saringVerifikasi = 'semua';
   var dusunDasbor = null;
   var editDistribusiId = null;
+  var modeLaporanSaya = 'tabel'; // 'tabel' | 'board'
+  var modeVerifikasi = 'tabel';
   var rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
   var fotoSementara = null; // dataURL foto pada form buat/edit laporan
 
@@ -322,31 +334,51 @@
     var menunggu = db.laporan.filter(function (l) {
       return l.status === 'Menunggu';
     }).length;
-    var menuHtml = MENU[user.peran].map(function (m, i) {
+    var notif = notifikasiPengguna(user);
+    var belumDibaca = notif.filter(function (n) { return !n.dibaca; }).length;
+
+    function butirMenu(m) {
       var lencana = (m.kunci === 'verifikasi' && menunggu)
         ? '<span class="lencana-jumlah">' + menunggu + '</span>' : '';
       return '<a href="' + m.rute + '"' +
         (m.kunci === menuAktif ? ' class="aktif" aria-current="page"' : '') + '>' +
-        '<span class="no-menu">0' + (i + 1) + '</span>' + ikon(m.ikon) +
-        '<span>' + esc(m.label) + '</span>' + lencana + '</a>';
+        ikon(m.ikon) + '<span>' + esc(m.label) + '</span>' + lencana + '</a>';
+    }
+    var menuUtama = MENU[user.peran].filter(function (m) {
+      return m.kunci !== 'bantuan' && m.kunci !== 'profil';
+    });
+    var menuUmum = MENU[user.peran].filter(function (m) {
+      return m.kunci === 'bantuan' || m.kunci === 'profil';
+    });
+
+    var tim = [
+      { nama: 'Petugas Desa Ban', peran: 'Koordinator posko', online: true },
+      { nama: 'Verifikator Lapangan', peran: 'Pemeriksa laporan', online: true },
+      { nama: 'Sopir Tangki', peran: 'Distribusi air', online: false }
+    ];
+    var timHtml = tim.map(function (t) {
+      return '<div class="butir-tim">' + avatar(t.nama) +
+        '<span class="utama"><span class="nama-tim">' + esc(t.nama) + '</span>' +
+        '<span class="peran-tim">' + esc(t.peran) + '</span></span>' +
+        '<span class="titik-hadir' + (t.online ? ' online' : '') +
+        '" title="' + (t.online ? 'Sedang bertugas' : 'Tidak bertugas') + '"></span></div>';
     }).join('');
 
-    var notif = notifikasiPengguna(user);
-    var belumDibaca = notif.filter(function (n) { return !n.dibaca; }).length;
     var panelNotif = '';
     if (panelNotifTerbuka) {
       var daftarNotif = notif.length
         ? notif.map(function (n) {
             return '<a class="item-notif' + (n.dibaca ? '' : ' belum') +
               '" href="#/detail/' + esc(n.laporanId) + '" data-aksi="buka-notif" data-id="' + n.id + '">' +
-              '<span class="judul-notif">' + esc(n.judul) +
+              '<span class="kotak-ikon">' + ikon('lonceng') + '</span>' +
+              '<span class="utama"><span class="judul-notif">' + esc(n.judul) +
               '<time>' + fmtTanggalPendek(n.tanggal) + '</time></span>' +
-              '<span class="pesan-notif">' + esc(n.pesan) + '</span></a>';
+              '<span class="pesan-notif">' + esc(n.pesan) + '</span></span></a>';
           }).join('')
-        : '<div class="kosong"><span class="judul-kosong">Sepi di posko</span>' +
-          'Belum ada kabar baru. Perubahan status laporanmu akan muncul di sini.</div>';
+        : '<div class="kosong"><span class="judul-kosong">Belum ada notifikasi</span>' +
+          'Perubahan status laporan akan muncul di sini.</div>';
       panelNotif = '<div class="panel-notif" role="region" aria-label="Notifikasi">' +
-        '<div class="kepala-notif"><b>Kabar posko</b>' +
+        '<div class="kepala-notif"><b>Notifikasi</b>' +
         (belumDibaca
           ? '<button type="button" data-aksi="tandai-semua-dibaca">Tandai semua dibaca</button>'
           : '') +
@@ -361,23 +393,25 @@
           '<button type="button" class="btn-keluar hanya-mobile" data-aksi="keluar">' +
             ikon('keluar') + 'Keluar</button>' +
         '</div>' +
-        '<div class="label-ruang">' +
-          (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga') + '</div>' +
-        '<nav class="menu" aria-label="Menu utama">' + menuHtml + '</nav>' +
+        '<div class="label-grup">Menu</div>' +
+        '<nav class="menu" aria-label="Menu utama">' +
+          menuUtama.map(butirMenu).join('') + '</nav>' +
+        '<div class="label-grup">Umum</div>' +
+        '<nav class="menu" aria-label="Menu umum">' +
+          menuUmum.map(butirMenu).join('') + '</nav>' +
+        '<div class="label-grup">Petugas posko</div>' +
+        '<div class="daftar-tim">' + timHtml + '</div>' +
         '<div class="kaki">' +
-          '<div class="cap-lokasi"><b>Posko siaga air</b><br>' +
-            '<span class="nama">' + esc(user.nama) + '</span><br>' +
-            'Desa Ban, Kubu,<br>Karangasem, Bali</div>' +
-          '<button type="button" class="btn-keluar" data-aksi="keluar">' +
-            ikon('keluar') + 'Keluar</button>' +
-          '<button type="button" class="btn-reset" data-aksi="reset-data">Reset data demo</button>' +
+          '<a class="butir-kaki" href="#/profil">' + ikon('roda') +
+            '<span>Pengaturan</span></a>' +
+          '<button type="button" class="butir-kaki" data-aksi="reset-data">' +
+            ikon('daftar') + '<span>Reset data demo</span></button>' +
+          '<button type="button" class="butir-kaki" data-aksi="keluar">' +
+            ikon('keluar') + '<span>Keluar</span></button>' +
         '</div>' +
-        konturSvg('kontur-side') +
       '</aside>' +
       '<div class="kolom-utama">' +
         '<header class="topbar">' +
-          '<div class="tanggal-topbar"><b>' + esc(tanggalTopbar()) + '</b><br>' +
-            'Buku catatan posko &middot; musim kemarau</div>' +
           '<div class="pencarian">' +
             '<span class="ikon-cari">' + ikon('cari') + '</span>' +
             '<input id="cari-global" type="search" autocomplete="off" ' +
@@ -386,20 +420,28 @@
             '<kbd>/</kbd>' +
             '<div id="hasil-cari"></div>' +
           '</div>' +
-          '<button type="button" class="tombol-ikon" data-aksi="ganti-tema" ' +
-            'aria-label="Ganti mode ' + (gelap ? 'terang' : 'gelap') + '" ' +
-            'title="Mode ' + (gelap ? 'terang' : 'gelap') + '">' +
-            ikon(gelap ? 'matahari' : 'bulan') + '</button>' +
-          '<button type="button" class="tombol-ikon" data-aksi="panel-notif" ' +
-            'aria-label="Notifikasi' + (belumDibaca ? ', ' + belumDibaca + ' belum dibaca' : '') + '">' +
-            ikon('lonceng') +
-            (belumDibaca ? '<span class="titik-notif">' + belumDibaca + '</span>' : '') +
-          '</button>' +
+          '<div class="topbar-kanan">' +
+            '<span class="tanggal-topbar">' + esc(tanggalTopbar()) + '</span>' +
+            '<button type="button" class="tombol-ikon" data-aksi="ganti-tema" ' +
+              'aria-label="Ganti mode ' + (gelap ? 'terang' : 'gelap') + '" ' +
+              'title="Mode ' + (gelap ? 'terang' : 'gelap') + '">' +
+              ikon(gelap ? 'matahari' : 'bulan') + '</button>' +
+            '<button type="button" class="tombol-ikon" data-aksi="panel-notif" ' +
+              'aria-label="Notifikasi' + (belumDibaca ? ', ' + belumDibaca + ' belum dibaca' : '') + '">' +
+              ikon('lonceng') +
+              (belumDibaca ? '<span class="titik-notif">' + belumDibaca + '</span>' : '') +
+            '</button>' +
+            '<a class="blok-user" href="#/profil">' + avatar(user.nama) +
+              '<span class="utama"><span class="nama-user">' + esc(user.nama) + '</span>' +
+              '<span class="peran-user">' +
+                (user.peran === 'petugas' ? 'Petugas posko' : 'Warga Desa Ban') +
+              '</span></span>' + ikon('chevron') + '</a>' +
+          '</div>' +
           panelNotif +
         '</header>' +
         '<main class="konten">' +
           '<div class="kepala-cetak"><div class="nama-posko">Siaga Air</div>' +
-          '<div class="ket-cetak">Posko bantuan air bersih &middot; Desa Ban, Kubu, ' +
+          '<div class="ket-cetak">Bantuan air bersih &middot; Desa Ban, Kubu, ' +
           'Karangasem, Bali &middot; dicetak ' + esc(tanggalTopbar()) + '</div></div>' +
           isiHtml +
         '</main>' +
@@ -439,11 +481,11 @@
     var hasil = cariGlobal(user, kata);
     if (!hasil.length) {
       wadah.innerHTML = '<div class="hasil-cari"><div class="kosong-cari">' +
-        'Tidak ketemu di buku catatan. Coba ID seperti SA-026 atau nama dusun.</div></div>';
+        'Tidak ditemukan. Coba ID seperti SA-026 atau nama dusun.</div></div>';
       return;
     }
     wadah.innerHTML = '<div class="hasil-cari">' +
-      '<div class="judul-hasil">' + hasil.length + ' catatan ditemukan</div>' +
+      '<div class="judul-hasil">' + hasil.length + ' laporan ditemukan</div>' +
       hasil.map(function (l) {
         return '<a href="#/detail/' + esc(l.id) + '">' +
           '<span class="id-hasil">' + esc(l.id) + '</span>' +
@@ -453,58 +495,245 @@
       }).join('') + '</div>';
   }
 
-  /* ---------------- Poster Masuk / Daftar ---------------- */
 
-  function posterAuth() {
+  /* ---------------- Komponen dashboard ---------------- */
+
+  function kartuKpi(label, nilai, deltaHtml) {
+    return '<section class="kartu kpi"><div class="kpi-atas">' +
+      '<span class="kpi-label">' + esc(label) + '</span>' +
+      '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+      '<div class="kpi-nilai">' + nilai + '</div>' +
+      (deltaHtml ? '<div class="kpi-delta">' + deltaHtml + '</div>' : '') +
+      '</section>';
+  }
+
+  function deltaHtml(persen, keterangan, baikNaik) {
+    if (persen === null || !isFinite(persen)) {
+      return '<span class="delta datar">' + esc(keterangan) + '</span>';
+    }
+    var naik = persen >= 0;
+    var baik = baikNaik ? naik : !naik;
+    return '<span class="delta ' + (baik ? 'baik' : 'buruk') + '">' +
+      ikon(naik ? 'naik' : 'turun') + (naik ? '+' : '') +
+      persen.toFixed(1).replace('.', ',') + '%</span> ' +
+      '<span class="delta-ket">' + esc(keterangan) + '</span>';
+  }
+
+  // Gauge setengah lingkaran dari tick radial.
+  function grafikGauge(persen, labelBawah) {
+    var total = 41;
+    var aktif = Math.round(Math.max(0, Math.min(100, persen)) / 100 * total);
+    var cx = 110, cy = 104, r1 = 78, r2 = 94;
+    var ticks = '';
+    for (var i = 0; i < total; i++) {
+      var sudut = Math.PI - (i / (total - 1)) * Math.PI;
+      var x1 = cx + r1 * Math.cos(sudut), y1 = cy - r1 * Math.sin(sudut);
+      var x2 = cx + r2 * Math.cos(sudut), y2 = cy - r2 * Math.sin(sudut);
+      ticks += '<line class="tick-gauge' + (i < aktif ? ' aktif' : '') +
+        '" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) +
+        '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+    }
+    return '<div class="gauge-bungkus"><svg class="grafik gauge" viewBox="0 0 220 122" ' +
+      'role="img" aria-label="' + esc(labelBawah) + ': ' + Math.round(persen) + ' persen">' +
+      ticks +
+      '<text class="gauge-nilai" x="110" y="92" text-anchor="middle">' +
+        Math.round(persen) + '%</text>' +
+      '<text class="gauge-label" x="110" y="112" text-anchor="middle">' +
+        esc(labelBawah) + '</text></svg></div>';
+  }
+
+  // Bar berpasangan: hitam solid (masuk) + teal berarsir (selesai).
+  function grafikBatangBerpasangan() {
+    var acuan = tanggalAcuanSkor();
+    var masuk = window.SIAGA.trenLaporan(db, acuan, 7);
+    var data = masuk.map(function (d) {
+      return {
+        tanggal: d.tanggal, masuk: d.jumlah,
+        selesai: db.distribusi.filter(function (x) {
+          return x.tanggal === d.tanggal && (!x.status || x.status === 'Selesai');
+        }).length
+      };
+    });
+    var maks = Math.max.apply(null, data.map(function (d) {
+      return Math.max(d.masuk, d.selesai);
+    }).concat([1]));
+    var lebar = 560, tinggi = 230, atas = 26, bawah = 36;
+    var areaH = tinggi - atas - bawah;
+    var slot = (lebar - 24) / data.length;
+    var lebarBar = Math.min(20, slot / 3.4);
+    var batang = data.map(function (d, i) {
+      var tengah = 12 + slot * i + slot / 2;
+      function bar(nilai, dx, kelas) {
+        var h = Math.max(3, (nilai / maks) * areaH);
+        var y = atas + areaH - h;
+        return '<rect class="' + kelas + '" x="' + (tengah + dx).toFixed(1) +
+          '" y="' + y.toFixed(1) + '" width="' + lebarBar.toFixed(1) +
+          '" height="' + h.toFixed(1) + '" rx="4"><title>' +
+          fmtTanggalSingkat(d.tanggal) + '</title></rect>' +
+          '<text class="nilai-grafik" x="' + (tengah + dx + lebarBar / 2).toFixed(1) +
+          '" y="' + (y - 7).toFixed(1) + '" text-anchor="middle">' + nilai + '</text>';
+      }
+      return bar(d.masuk, -lebarBar - 2, 'bar-hitam') +
+        bar(d.selesai, 2, 'bar-hatch') +
+        '<text x="' + tengah.toFixed(1) + '" y="' + (tinggi - 12) +
+        '" text-anchor="middle">' + fmtTanggalPendek(d.tanggal) + '</text>';
+    }).join('');
+    return '<svg class="grafik" viewBox="0 0 ' + lebar + ' ' + tinggi + '" role="img" ' +
+      'aria-label="Grafik batang laporan masuk berbanding penyaluran selesai 7 hari">' +
+      '<defs><pattern id="arsir-teal" width="6" height="6" ' +
+      'patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+      '<rect width="6" height="6" class="hatch-dasar"/>' +
+      '<line x1="0" y1="0" x2="0" y2="6" class="hatch-garis"/></pattern></defs>' +
+      batang + '</svg>' +
+      '<div class="legenda"><span class="butir"><span class="kotak hitam"></span>' +
+      'Laporan masuk</span><span class="butir"><span class="kotak arsir"></span>' +
+      'Penyaluran selesai</span></div>';
+  }
+
+  // Line tipis aksen + fade di bawahnya: volume air disalurkan per hari.
+  function grafikGarisAir() {
+    var acuan = tanggalAcuanSkor();
+    var hari = window.SIAGA.trenLaporan(db, acuan, 7).map(function (d) {
+      return {
+        tanggal: d.tanggal,
+        volume: db.distribusi.filter(function (x) {
+          return x.tanggal === d.tanggal && (!x.status || x.status === 'Selesai');
+        }).reduce(function (t, x) { return t + (Number(x.volumeLiter) || 0); }, 0)
+      };
+    });
+    var maks = Math.max.apply(null, hari.map(function (d) { return d.volume; }).concat([1]));
+    var lebar = 560, tinggi = 210, kiri = 16, kanan = 16, atas = 34, bawah = 34;
+    var areaW = lebar - kiri - kanan, areaH = tinggi - atas - bawah;
+    var titik = hari.map(function (d, i) {
+      return {
+        x: kiri + (areaW / (hari.length - 1)) * i,
+        y: atas + areaH - (d.volume / maks) * areaH, d: d
+      };
+    });
+    var garis = titik.map(function (t, i) {
+      return (i === 0 ? 'M' : 'L') + t.x.toFixed(1) + ' ' + t.y.toFixed(1);
+    }).join(' ');
+    var area = garis + ' L' + titik[titik.length - 1].x.toFixed(1) + ' ' +
+      (atas + areaH) + ' L' + titik[0].x.toFixed(1) + ' ' + (atas + areaH) + ' Z';
+    var puncak = titik.reduce(function (a, b) { return b.d.volume > a.d.volume ? b : a; });
+    var label = titik.map(function (t) {
+      return '<text x="' + t.x.toFixed(1) + '" y="' + (tinggi - 12) +
+        '" text-anchor="middle">' + fmtTanggalPendek(t.d.tanggal) + '</text>';
+    }).join('');
+    var tooltip = puncak.d.volume > 0
+      ? '<g class="tooltip-grafik"><rect x="' + Math.min(lebar - 118, Math.max(4, puncak.x - 52)).toFixed(1) +
+        '" y="' + Math.max(2, puncak.y - 34).toFixed(1) + '" width="104" height="24" rx="6"/>' +
+        '<text x="' + Math.min(lebar - 66, Math.max(56, puncak.x)).toFixed(1) +
+        '" y="' + Math.max(18, puncak.y - 18).toFixed(1) + '" text-anchor="middle">' +
+        fmtAngka(puncak.d.volume) + ' L &middot; ' + fmtTanggalPendek(puncak.d.tanggal) +
+        '</text></g>'
+      : '';
+    return '<svg class="grafik" viewBox="0 0 ' + lebar + ' ' + tinggi + '" role="img" ' +
+      'aria-label="Grafik garis volume air disalurkan 7 hari terakhir">' +
+      '<defs><linearGradient id="fade-teal" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" class="fade-atas"/><stop offset="100%" class="fade-bawah"/>' +
+      '</linearGradient></defs>' +
+      '<path class="area-tren" d="' + area + '"/>' +
+      '<path class="garis-tren" d="' + garis + '"/>' +
+      titik.map(function (t) {
+        return '<circle class="titik-tren" cx="' + t.x.toFixed(1) + '" cy="' +
+          t.y.toFixed(1) + '" r="3.5"><title>' + fmtTanggalSingkat(t.d.tanggal) +
+          ': ' + fmtAngka(t.d.volume) + ' liter</title></circle>';
+      }).join('') + tooltip + label + '</svg>';
+  }
+
+  function toggleMode(mode, aksi) {
+    return '<div class="segmen segmen-mode" role="group" aria-label="Mode tampilan">' +
+      '<button type="button" data-aksi="' + aksi + '" data-nilai="tabel"' +
+        (mode === 'tabel' ? ' class="aktif"' : '') + '>' + ikon('daftar') + 'Tabel</button>' +
+      '<button type="button" data-aksi="' + aksi + '" data-nilai="board"' +
+        (mode === 'board' ? ' class="aktif"' : '') + '>' + ikon('papan') + 'Board</button>' +
+      '</div>';
+  }
+
+  // Board kanban laporan per status.
+  function boardLaporan(daftar, user) {
+    var kolomStatus = ['Menunggu', 'Disetujui', 'Ditangani', 'Selesai'];
+    ['Ditolak', 'Dibatalkan'].forEach(function (st) {
+      if (daftar.some(function (l) { return l.status === st; })) kolomStatus.push(st);
+    });
+    var tautanTambah = {
+      Menunggu: '#/verifikasi', Disetujui: '#/distribusi',
+      Ditangani: '#/distribusi', Selesai: '#/rekapitulasi',
+      Ditolak: '#/verifikasi', Dibatalkan: '#/laporan-saya'
+    };
+    var kolom = kolomStatus.map(function (st) {
+      var isiKolom = daftar.filter(function (l) { return l.status === st; });
+      var kartu = isiKolom.map(function (l) {
+        var href = (user && user.peran === 'petugas' && l.status === 'Menunggu')
+          ? '#/verifikasi/' + l.id : '#/detail/' + l.id;
+        return '<a class="kartu-board" href="' + href + '">' +
+          '<span class="board-atas"><span class="board-id">' + esc(l.id) + '</span>' +
+          badgeStatus(l.status) + '</span>' +
+          '<span class="board-judul">' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</span>' +
+          '<span class="board-deskripsi">' + esc(l.deskripsi) + '</span>' +
+          '<span class="board-chip">' + ikon('kalender') + fmtTanggalSingkat(l.tanggal) +
+          '</span>' +
+          '<span class="board-kaki"><span class="board-meta">' + ikon('pengguna') +
+            l.keluarga + ' keluarga</span>' +
+          '<span class="board-meta">' + ikon('tetes') +
+            fmtAngka(l.kebutuhanLiter) + ' L</span>' +
+          tumpukanAvatar([l.pelapor, 'Petugas Desa Ban']) + '</span></a>';
+      }).join('');
+      return '<section class="kolom-board"><header class="kepala-kolom">' +
+        '<span class="nama-kolom">' + esc(st) + '</span>' +
+        '<span class="hitung-kolom">' + isiKolom.length + '</span>' +
+        '<a class="tambah-kolom" href="' + (tautanTambah[st] || '#') +
+        '" aria-label="Buka halaman terkait status ' + esc(st) + '">' +
+        ikon('plus') + '</a></header>' +
+        '<div class="isi-kolom">' +
+        (kartu || '<div class="board-kosong">Tidak ada laporan</div>') +
+        '</div></section>';
+    }).join('');
+    return '<div class="board" role="region" aria-label="Board laporan per status">' +
+      kolom + '</div>';
+  }
+
+  /* ---------------- Masuk / Daftar ---------------- */
+
+  function heroAuth() {
     var s = window.SIAGA.hitungStatistik(db);
-    var terakhir = db.distribusi
-      .filter(function (d) { return d.status === 'Selesai'; })
-      .sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; });
-    var terjadwal = db.distribusi.filter(function (d) { return d.status === 'Terjadwal'; });
-    var butirTicker = terjadwal.map(function (d) {
-      var l = cariLaporan(d.laporanId);
-      return '<span><b>Jadwal tangki</b> ' + esc(d.laporanId) + ' &middot; ' +
-        esc(l ? l.dusun : '') + ' &middot; ' + fmtAngka(d.volumeLiter) + ' L &middot; ' +
-        fmtTanggalSingkat(d.tanggal) + '</span>';
-    }).concat(terakhir.map(function (d) {
-      var l = cariLaporan(d.laporanId);
-      return '<span><b>Sudah disalurkan</b> ' + esc(d.laporanId) + ' &middot; ' +
-        esc(l ? l.dusun : '') + ' &middot; ' + fmtAngka(d.volumeLiter) + ' L &middot; ' +
-        fmtTanggalSingkat(d.tanggal) + '</span>';
-    })).concat([
-      '<span><b>Posko buka</b> setiap hari 07.00&ndash;17.00 WITA di balai desa</span>',
-      '<span><b>Siapkan jeriken</b> bersih di titik kumpul dusun saat tangki datang</span>'
-    ]).join('');
+    var persenSelesai = s.total ? (s.selesai / s.total) * 100 : 0;
+    var tren = window.SIAGA.trenLaporan(db, tanggalAcuanSkor(), 7);
+    var maksTren = Math.max.apply(null, tren.map(function (d) { return d.jumlah; }).concat([1]));
+    var batangMini = tren.map(function (d) {
+      var h = Math.max(8, Math.round(d.jumlah / maksTren * 100));
+      return '<span class="batang-mini" style="height:' + h + '%" title="' +
+        fmtTanggalSingkat(d.tanggal) + ': ' + d.jumlah + ' laporan"></span>';
+    }).join('');
 
-    return '<section class="auth-poster">' +
-      '<div class="atas">' + logo() +
-        '<div class="cap-posko">Desa Ban &middot; Kubu<br><b>Karangasem, Bali</b><br>' +
-        'Musim kemarau 2026</div></div>' +
-      '<div class="poster-judul">' +
-        '<div class="kicker">Posko bantuan air bersih</div>' +
-        '<h1>Siaga<span class="garis-bawah">Air</span></h1>' +
+    return '<section class="auth-hero">' +
+      '<div class="hero-atas">' + logo(true) +
+        '<span class="chip-hero">Desa Ban &middot; Karangasem</span></div>' +
+      '<div class="hero-tengah">' +
+        '<h1>Bantuan air bersih, tercatat rapi dari laporan sampai tangki tiba.</h1>' +
+        '<p>Warga melaporkan kebutuhan dusunnya, petugas memverifikasi dengan ' +
+        'skor prioritas, lalu setiap liter penyaluran tercatat dan bisa dilacak.</p>' +
       '</div>' +
-      '<p class="poster-sub">Sumur mulai kering bukan berarti warga jalan sendiri. ' +
-        '<b>Laporkan kebutuhan dusunmu</b>, petugas memeriksa, tangki dijadwalkan, ' +
-        'dan setiap liter yang turun tercatat di buku posko ini.</p>' +
-      '<div class="ledger-poster">' +
-        '<div class="sel"><div class="nilai">' + fmtAngka(s.total) + '</div>' +
-          '<div class="label">Laporan tercatat</div></div>' +
-        '<div class="sel"><div class="nilai">' + fmtAngka(s.menunggu) + '</div>' +
-          '<div class="label">Menunggu diperiksa</div></div>' +
-        '<div class="sel"><div class="nilai">' + fmtAngka(s.airTercatat) +
-          ' <small>liter</small></div><div class="label">Sudah disalurkan</div></div>' +
-        '<div class="sel"><div class="nilai">' + fmtAngka(s.keluargaPenerima) + '</div>' +
-          '<div class="label">Keluarga menerima</div></div>' +
+      '<div class="hero-kartu">' +
+        '<div class="hero-kartu-atas"><span>Air sudah disalurkan</span>' +
+          '<span class="chip-hero terang">' + fmtAngka(s.penyaluranSelesai) +
+          ' penyaluran</span></div>' +
+        '<div class="hero-angka">' + fmtAngka(s.airTercatat) + ' <small>liter</small></div>' +
+        '<div class="hero-sub">' + fmtAngka(s.keluargaPenerima) +
+          ' keluarga menerima &middot; ' + fmtAngka(s.menunggu) +
+          ' laporan menunggu diperiksa</div>' +
+        '<div class="hero-grafik"><div class="batang-mini-bungkus">' + batangMini + '</div>' +
+          '<div class="hero-gauge">' + grafikGauge(persenSelesai, 'laporan selesai') +
+          '</div></div>' +
       '</div>' +
-      '<div class="ticker" aria-hidden="true"><div class="ticker-isi">' +
-        butirTicker + butirTicker + '</div></div>' +
-      konturSvg('kontur') +
+      '<div class="hero-kaki"><span>' + fmtAngka(s.total) + ' laporan tercatat</span>' +
+        '<span>Posko buka 07.00&ndash;17.00 WITA</span></div>' +
     '</section>';
   }
 
   function hintDemo() {
-    return '<div class="demo-hint"><div class="judul-demo">Akun contoh untuk mencoba</div>' +
+    return '<div class="demo-hint"><div class="judul-demo">Akun demo</div>' +
       'Warga: <code>warga@siagaair.id</code> / <code>warga123</code><br>' +
       'Petugas: <code>petugas@siagaair.id</code> / <code>petugas123</code>' +
       '<div class="demo-tombol">' +
@@ -526,9 +755,9 @@
   }
 
   function tampilanMasuk() {
-    app.innerHTML = '<div class="auth">' + posterAuth() +
+    app.innerHTML = '<div class="auth">' + heroAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
-        '<div class="formulir-cap"><h2>Masuk</h2><span class="no">Formulir A-01</span></div>' +
+        '<div class="formulir-cap"><h2>Selamat datang kembali</h2></div>' +
         '<p class="sub">Masuk untuk melapor dan memantau penanganan kebutuhan air di dusunmu.</p>' +
         '<div class="galat" id="galat"></div>' +
         '<form id="form-masuk" novalidate>' +
@@ -539,7 +768,7 @@
             '<a href="#" data-aksi="isi-demo" data-peran="petugas">Masuk sebagai petugas</a>' +
             '<a href="#" data-aksi="lupa-sandi">Lupa kata sandi?</a>' +
           '</div>' +
-          '<button type="submit" class="btn btn-primer btn-utama">Masuk ke posko ' +
+          '<button type="submit" class="btn btn-primer btn-utama">Masuk ' +
             ikon('panah') + '</button>' +
         '</form>' +
         '<p class="alih">Belum punya akun warga? <a href="#/daftar">Daftar di sini</a></p>' +
@@ -548,9 +777,9 @@
   }
 
   function tampilanDaftar() {
-    app.innerHTML = '<div class="auth">' + posterAuth() +
+    app.innerHTML = '<div class="auth">' + heroAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
-        '<div class="formulir-cap"><h2>Daftar warga</h2><span class="no">Formulir A-02</span></div>' +
+        '<div class="formulir-cap"><h2>Buat akun warga</h2></div>' +
         '<p class="sub">Buat akun supaya laporanmu tercatat atas namamu dan kabar penanganannya sampai ke kamu.</p>' +
         '<div class="galat" id="galat"></div>' +
         '<form id="form-daftar" novalidate>' +
@@ -572,17 +801,15 @@
   /* ---------------- Komponen daftar laporan ---------------- */
 
   function kosongHtml(judul, pesan, aksiHtml) {
-    return '<div class="kosong">' +
-      '<svg class="ikon" style="width:38px;height:38px" viewBox="0 0 24 24" aria-hidden="true">' +
-      IKON.tetes + '</svg>' +
+    return '<div class="kosong"><span class="kotak-ikon besar">' + ikon('tetes') + '</span>' +
       '<span class="judul-kosong">' + esc(judul) + '</span>' + esc(pesan) +
       (aksiHtml ? '<div class="jarak-atas">' + aksiHtml + '</div>' : '') + '</div>';
   }
 
   function tabelLaporan(daftar, tampilWilayah, user) {
     if (!daftar.length) {
-      return kosongHtml('Halaman ini masih kosong',
-        'Belum ada catatan yang cocok. Coba longgarkan saringannya, atau buat laporan baru.');
+      return kosongHtml('Belum ada laporan',
+        'Tidak ada laporan yang cocok. Coba longgarkan saringannya, atau buat laporan baru.');
     }
     var baris = daftar.map(function (l) {
       var aksi = '<a href="#/detail/' + esc(l.id) + '">Rincian</a>';
@@ -660,6 +887,17 @@
       return l.emailPelapor === user.email;
     });
     var tampil = saringDanUrutLaporan(milikSaya);
+    var idMilik = {};
+    milikSaya.forEach(function (l) { idMilik[l.id] = l; });
+    var airDiterima = db.distribusi.filter(function (d) {
+      return idMilik[d.laporanId] && (!d.status || d.status === 'Selesai');
+    }).reduce(function (t, d) { return t + (Number(d.volumeLiter) || 0); }, 0);
+    var jumlahSelesai = milikSaya.filter(function (l) {
+      return l.status === 'Selesai';
+    }).length;
+    var jumlahBerjalan = milikSaya.filter(function (l) {
+      return ['Menunggu', 'Disetujui', 'Ditangani'].indexOf(l.status) !== -1;
+    }).length;
 
     var dalamPenanganan = milikSaya.filter(function (l) {
       return l.status === 'Ditangani';
@@ -667,60 +905,65 @@
     var sorotan = '';
     if (dalamPenanganan) {
       var terjadwal = penyaluranTerjadwal(dalamPenanganan.id);
-      var hariLagi = terjadwal
-        ? Math.round((new Date(terjadwal.tanggal + 'T00:00:00Z') -
-            new Date(tanggalAcuanSkor() + 'T00:00:00Z')) / 86400000)
-        : null;
-      sorotan = '<a class="sorotan" href="#/detail/' + esc(dalamPenanganan.id) + '">' +
-        '<div><div class="cap">Bantuan dalam penanganan</div>' +
-        '<div class="judul-sorotan">Tangki untuk ' + esc(dalamPenanganan.dusun) +
-          ' sedang disiapkan</div>' +
-        '<div class="ket-sorotan">' + esc(dalamPenanganan.id) + ' &middot; ' +
+      sorotan = '<a class="hero-card" href="#/detail/' + esc(dalamPenanganan.id) + '">' +
+        '<span class="hero-card-label">Bantuan dalam penanganan</span>' +
+        '<span class="hero-card-angka">' +
+          (terjadwal ? fmtAngka(terjadwal.volumeLiter) + ' <small>liter</small>'
+            : esc(dalamPenanganan.id)) + '</span>' +
+        '<span class="hero-card-sub">Tangki untuk ' + esc(dalamPenanganan.dusun) +
           (terjadwal
-            ? fmtAngka(terjadwal.volumeLiter) + ' liter dijadwalkan ' +
-              fmtTanggal(terjadwal.tanggal) + '. Siapkan jeriken di titik kumpul.'
-            : 'Petugas sedang mengatur jadwal penyalurannya.') +
-        '</div></div>' +
-        (hariLagi !== null
-          ? '<div class="hitung-mundur"><div class="besar">' +
-            (hariLagi <= 0 ? 'Hari ini' : hariLagi + ' hari') + '</div>' +
-            '<div class="kecil">' + (hariLagi <= 0 ? 'tangki datang' : 'lagi tangki datang') +
-            '</div></div>'
-          : '') +
-        konturSvg('kontur') + '</a>';
+            ? ' dijadwalkan ' + fmtTanggal(terjadwal.tanggal) +
+              '. Siapkan jeriken di titik kumpul.'
+            : ' sedang disiapkan petugas.') + '</span>' +
+        '<span class="hero-card-kaki"><span>' + esc(dalamPenanganan.id) +
+          '</span><span>Lihat rincian ' + ikon('panah') + '</span></span></a>';
     }
 
     var statusAda = ['semua'].concat(window.SIAGA.STATUS);
-    var isi = kepalaHalaman('Ruang warga / buku catatan', 'Laporan saya',
-        'Semua laporan yang pernah kamu kirim ke posko, beserta kabar penanganannya.',
-        '<a class="btn btn-primer" href="#/buat-laporan">' + ikon('tambah') +
+    var segmenStatus = '<div class="segmen" role="group" aria-label="Saring status laporan">' +
+      statusAda.map(function (st) {
+        var jumlah = st === 'semua' ? milikSaya.length
+          : milikSaya.filter(function (l) { return l.status === st; }).length;
+        return '<button type="button" data-aksi="saring-status-segmen" data-nilai="' + st + '"' +
+          (saringLaporanSaya.status === st ? ' class="aktif"' : '') + '>' +
+          (st === 'semua' ? 'Semua' : st) +
+          ' <span class="hitung-segmen">' + jumlah + '</span></button>';
+      }).join('') + '</div>';
+
+    var isiDaftar = modeLaporanSaya === 'board'
+      ? boardLaporan(tampil, user)
+      : tabelLaporan(tampil, true, user);
+
+    var isi = kepalaHalaman('Ruang warga', 'Laporan saya',
+        'Semua laporan yang pernah kamu kirim, beserta kabar penanganannya.',
+        '<a class="btn btn-primer" href="#/buat-laporan">' + ikon('plus') +
           'Buat laporan</a>') +
-      sorotan +
-      '<section class="kartu">' +
-        '<h2 class="kartu-judul">Riwayat laporan</h2>' +
+      '<div class="baris-kpi' + (sorotan ? ' dengan-hero' : '') + '">' + sorotan +
+        kartuKpi('Total laporan', fmtAngka(milikSaya.length),
+          deltaHtml(null, 'dari akun ini')) +
+        kartuKpi('Sedang berjalan', fmtAngka(jumlahBerjalan),
+          deltaHtml(null, 'menunggu sampai ditangani')) +
+        kartuKpi('Selesai', fmtAngka(jumlahSelesai),
+          deltaHtml(null, fmtAngka(airDiterima) + ' L sudah diterima')) +
+      '</div>' +
+      '<section class="kartu jarak-atas">' +
+        '<div class="kepala-kartu"><div><h2 class="kartu-judul">Riwayat laporan</h2>' +
         '<p class="kartu-sub">' + milikSaya.length + ' laporan terkirim dari akun ini' +
           (tampil.length !== milikSaya.length
-            ? ', ' + tampil.length + ' yang cocok dengan saringan' : '') + '.</p>' +
-        '<div class="toolbar tanpa-cetak">' +
-          '<div class="field tumbuh"><label for="cari-laporan-saya">Cari laporan</label>' +
-            '<input id="cari-laporan-saya" type="search" placeholder="ID, dusun, atau isi laporan..." ' +
+            ? ', ' + tampil.length + ' yang cocok dengan saringan' : '') + '.</p></div>' +
+        toggleMode(modeLaporanSaya, 'mode-laporan-saya') + '</div>' +
+        '<div class="toolbar tanpa-cetak">' + segmenStatus +
+          '<div class="field tumbuh"><label class="sr-saja" for="cari-laporan-saya">Cari laporan</label>' +
+            '<input id="cari-laporan-saya" type="search" placeholder="Cari ID, dusun, isi laporan..." ' +
               'value="' + esc(saringLaporanSaya.kata) + '"></div>' +
-          '<div class="field"><label for="saring-status">Status</label>' +
-            '<select id="saring-status">' +
-              statusAda.map(function (st) {
-                return '<option value="' + st + '"' +
-                  (saringLaporanSaya.status === st ? ' selected' : '') + '>' +
-                  (st === 'semua' ? 'Semua status' : st) + '</option>';
-              }).join('') +
-            '</select></div>' +
-          '<div class="field"><label for="urut-laporan">Urutkan</label>' +
+          '<div class="field"><label class="sr-saja" for="urut-laporan">Urutkan</label>' +
             '<select id="urut-laporan">' +
               '<option value="terbaru"' + (saringLaporanSaya.urut === 'terbaru' ? ' selected' : '') + '>Terbaru dulu</option>' +
               '<option value="terlama"' + (saringLaporanSaya.urut === 'terlama' ? ' selected' : '') + '>Terlama dulu</option>' +
               '<option value="kebutuhan"' + (saringLaporanSaya.urut === 'kebutuhan' ? ' selected' : '') + '>Kebutuhan terbesar</option>' +
             '</select></div>' +
         '</div>' +
-        tabelLaporan(tampil, true, user) +
+        isiDaftar +
       '</section>';
 
     app.innerHTML = kerangka(user, 'laporan-saya', isi);
@@ -743,7 +986,7 @@
     var estimasiAwal = window.SIAGA.estimasiKebutuhan(
       nilai.anggotaKeluarga, nilai.keluarga, literAwal);
 
-    var isi = kepalaHalaman('Ruang warga / pelaporan',
+    var isi = kepalaHalaman('Ruang warga',
         edit ? 'Ubah laporan ' + laporanEdit.id : 'Buat laporan',
         edit
           ? 'Laporan ini masih menunggu pemeriksaan, jadi datanya masih boleh diperbaiki.'
@@ -811,7 +1054,7 @@
           '<a class="btn btn-garis" href="' +
             (edit ? '#/detail/' + esc(laporanEdit.id) : '#/laporan-saya') + '">Batal</a>' +
           '<button type="submit" class="btn btn-primer">' +
-            (edit ? 'Simpan perubahan' : 'Kirim laporan ke posko') + '</button>' +
+            (edit ? 'Simpan perubahan' : 'Kirim laporan') + '</button>' +
         '</div>' +
         '</form></section>' +
         '<aside class="kartu">' +
@@ -963,7 +1206,7 @@
 
     var kembali = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
     var isi = kepalaHalaman(
-        (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga') + ' / rincian catatan',
+        (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga'),
         'Detail laporan',
         l.id + ' · diajukan ' + fmtTanggal(l.tanggal) + ' oleh ' + l.pelapor,
         '<span class="tanpa-cetak"><button type="button" class="btn btn-garis" ' +
@@ -1045,8 +1288,8 @@
           '</form>' +
         '</section>' +
         '<section class="kartu"><h2 class="kartu-judul">Tampilan & data</h2>' +
-          '<p class="kartu-sub">Mode gelap seperti lampu posko malam hari: tinta ' +
-            'lebih pekat, kertas meredup, aksen tetap sama.</p>' +
+          '<p class="kartu-sub">Mode gelap dengan latar charcoal hangat ' +
+            'dan aksen teal yang sama.</p>' +
           '<div class="field"><label>Mode tampilan</label>' +
             '<div class="segmen" role="group" aria-label="Pilih mode tampilan">' +
               '<button type="button" data-aksi="atur-tema" data-tema="terang"' +
@@ -1055,8 +1298,8 @@
                 (gelap ? ' class="aktif"' : '') + '>Gelap</button>' +
             '</div></div>' +
           '<div class="catatan"><b>Data demo</b><br>Semua data tersimpan di browser ' +
-            'ini (localStorage). Mereset akan mengembalikan buku catatan ke contoh awal: ' +
-            '26 laporan, 6.500 liter tersalurkan, stok tangki penuh lagi.</div>' +
+            'ini (localStorage). Mereset akan mengembalikan data ke contoh awal: ' +
+            '26 laporan, 6.500 liter tersalurkan, stok tangki seperti semula.</div>' +
           '<div class="aksi-dua">' +
             '<button type="button" class="btn btn-merah-garis" data-aksi="reset-data">' +
               'Reset data demo</button>' +
@@ -1085,7 +1328,7 @@
       ['Foto kondisi itu wajib?',
         'Tidak wajib, tetapi sangat membantu. Foto bak penampungan yang kosong atau sumur yang kering membuat petugas lebih cepat yakin tanpa harus survei dua kali.']
     ];
-    var isi = kepalaHalaman('Bantuan', 'Tanya jawab posko',
+    var isi = kepalaHalaman('Bantuan', 'Tanya jawab',
         'Hal-hal yang paling sering ditanyakan warga di balai desa.') +
       '<section class="kartu"><h2 class="kartu-judul">Alur penanganan</h2>' +
         '<p class="kartu-sub">Dari laporan masuk sampai air turun dari tangki.</p>' +
@@ -1125,50 +1368,9 @@
 
   /* ---------------- Grafik SVG buatan tangan ---------------- */
 
-  function grafikTren() {
-    var acuan = tanggalAcuanSkor();
-    var data = window.SIAGA.trenLaporan(db, acuan, 7);
-    var maks = Math.max.apply(null, data.map(function (d) { return d.jumlah; }).concat([1]));
-    var lebar = 560, tinggi = 210, kiri = 34, bawah = 34, atas = 22;
-    var areaW = lebar - kiri - 14, areaH = tinggi - bawah - atas;
-    var titik = data.map(function (d, i) {
-      return {
-        x: kiri + (areaW / (data.length - 1)) * i,
-        y: atas + areaH - (d.jumlah / maks) * areaH,
-        d: d
-      };
-    });
-    var garis = titik.map(function (t, i) {
-      return (i === 0 ? 'M' : 'L') + t.x.toFixed(1) + ' ' + t.y.toFixed(1);
-    }).join(' ');
-    var area = garis + ' L' + titik[titik.length - 1].x.toFixed(1) + ' ' +
-      (atas + areaH) + ' L' + titik[0].x.toFixed(1) + ' ' + (atas + areaH) + ' Z';
-    var grid = '';
-    for (var g = 0; g <= maks; g++) {
-      var y = atas + areaH - (g / maks) * areaH;
-      grid += '<line class="sumbu" x1="' + kiri + '" y1="' + y.toFixed(1) +
-        '" x2="' + (lebar - 14) + '" y2="' + y.toFixed(1) + '"/>' +
-        '<text x="' + (kiri - 7) + '" y="' + (y + 4).toFixed(1) +
-        '" text-anchor="end">' + g + '</text>';
-    }
-    var label = titik.map(function (t) {
-      return '<circle class="titik-tren" cx="' + t.x.toFixed(1) + '" cy="' +
-        t.y.toFixed(1) + '" r="4.5"><title>' + fmtTanggalSingkat(t.d.tanggal) +
-        ': ' + t.d.jumlah + ' laporan</title></circle>' +
-        '<text class="nilai-grafik" x="' + t.x.toFixed(1) + '" y="' +
-        (t.y - 11).toFixed(1) + '" text-anchor="middle">' + t.d.jumlah + '</text>' +
-        '<text x="' + t.x.toFixed(1) + '" y="' + (tinggi - 12) +
-        '" text-anchor="middle">' + fmtTanggalPendek(t.d.tanggal) + '</text>';
-    }).join('');
-    return '<svg class="grafik" viewBox="0 0 ' + lebar + ' ' + tinggi +
-      '" role="img" aria-label="Grafik tren laporan masuk 7 hari terakhir">' +
-      grid + '<path class="area-tren" d="' + area + '"/>' +
-      '<path class="garis-tren" d="' + garis + '"/>' + label + '</svg>';
-  }
-
   var WARNA_STATUS = {
-    Menunggu: '#c0532b', Disetujui: '#17708c', Ditangani: '#5d4a7a',
-    Selesai: '#2e6b34', Ditolak: '#a83226', Dibatalkan: '#8a7f63'
+    Menunggu: '#d9a441', Disetujui: '#7fb5b0', Ditangani: '#0e6e6e',
+    Selesai: '#050505', Ditolak: '#c0532b', Dibatalkan: '#c9c6bd'
   };
 
   function grafikDonat() {
@@ -1247,10 +1449,10 @@
   ];
 
   function petaDusun() {
-    var kontur = '';
+    var garisLatar = '';
     for (var i = 0; i < 6; i++) {
       var y = 40 + i * 58;
-      kontur += '<path class="kontur-peta" d="M-10 ' + y +
+      garisLatar += '<path class="garis-peta" d="M-10 ' + y +
         ' C 140 ' + (y - 34) + ', 300 ' + (y + 30) + ', 570 ' + (y - 22) + '"/>';
     }
     var titik = POSISI_DUSUN.map(function (p) {
@@ -1269,14 +1471,14 @@
     }).join('');
     return '<svg class="peta-dusun" viewBox="0 0 560 380" role="img" ' +
       'aria-label="Peta skematik dusun-dusun Desa Ban, angka menunjukkan jumlah laporan">' +
-      kontur +
+      garisLatar +
       '<path class="sungai" d="M40 -5 C 120 90, 90 210, 180 300 S 300 370, 330 390"/>' +
       '<path class="jalan" d="M-5 250 C 150 220, 320 250, 565 190"/>' +
       '<text class="label-peta" x="18" y="30">Gunung Agung</text>' +
       '<text class="label-peta" x="428" y="368">Ke arah Kubu</text>' +
       '<text class="label-peta" x="238" y="188">Balai desa</text>' +
       titik + '</svg>' +
-      '<p class="bantuan" style="color:var(--tinta-redup);font-size:13.5px">' +
+      '<p class="bantuan teks-abu">' +
       'Skema dusun Desa Ban. Angka di lingkaran adalah jumlah laporan; ' +
       'klik dusun untuk menyaring daftar di bawah.' +
       (dusunDasbor
@@ -1287,24 +1489,20 @@
 
   /* ---------------- Dasbor petugas ---------------- */
 
-  function stripKpi(s) {
-    function sel(nilai, label, sorot) {
-      return '<div class="sel-kpi' + (sorot ? ' sorot' : '') + '">' +
-        '<div class="nilai">' + nilai + '</div>' +
-        '<div class="label">' + esc(label) + '</div></div>';
-    }
-    return '<div class="strip-kpi">' +
-      sel(fmtAngka(s.total), 'Laporan masuk') +
-      sel(fmtAngka(s.menunggu), 'Menunggu verifikasi') +
-      sel(fmtAngka(s.disetujui), 'Disetujui') +
-      sel(fmtAngka(s.ditangani), 'Sedang ditangani') +
-      sel(fmtAngka(s.selesai), 'Selesai') +
-      sel(fmtAngka(s.airTercatat) + ' <small>L</small>', 'Air tercatat', true) +
-    '</div>';
-  }
-
   function tampilanDasbor(user) {
     var s = window.SIAGA.hitungStatistik(db);
+    var acuan = tanggalAcuanSkor();
+    var tren7 = window.SIAGA.trenLaporan(db, acuan, 7);
+    var tren14 = window.SIAGA.trenLaporan(db, acuan, 14);
+    var masuk7 = tren7.reduce(function (t, d) { return t + d.jumlah; }, 0);
+    var masuk7Sebelum = tren14.slice(0, 7).reduce(function (t, d) {
+      return t + d.jumlah;
+    }, 0);
+    var deltaMasuk = masuk7Sebelum
+      ? ((masuk7 - masuk7Sebelum) / masuk7Sebelum) * 100 : null;
+    var persenSelesai = s.total ? (s.selesai / s.total) * 100 : 0;
+    var persenStok = db.stok.kapasitas
+      ? (db.stok.sisa / db.stok.kapasitas) * 100 : 0;
 
     var antreanPrioritas = db.laporan
       .filter(function (l) { return l.status === 'Menunggu'; })
@@ -1317,13 +1515,13 @@
       ? antreanPrioritas.map(function (l) {
           var sk = skor(l);
           return '<a class="butir-antrean" href="#/verifikasi/' + esc(l.id) + '">' +
-            '<span class="skor-antrean">' + sk.total + '<small>/ 12 poin</small></span>' +
+            '<span class="kotak-ikon">' + ikon('periksa') + '</span>' +
             '<span class="utama"><span class="baris1">' + esc(l.id) + ' &middot; ' +
-              esc(l.dusun) + ', ' + esc(l.wilayah) + '</span><br>' +
+              esc(l.dusun) + ', ' + esc(l.wilayah) + '</span>' +
             '<span class="baris2">' + l.keluarga + ' keluarga &middot; ' +
               fmtAngka(l.kebutuhanLiter) + ' liter &middot; air ' +
-              esc(l.kondisi.toLowerCase()) + ' &middot; prioritas ' +
-              esc(sk.label.toLowerCase()) + '</span></span>' +
+              esc(l.kondisi.toLowerCase()) + '</span></span>' +
+            '<span class="skor-chip">' + sk.total + '/12</span>' +
             badgeStatus(l.status) + '</a>';
         }).join('')
       : kosongHtml('Antrean bersih', 'Tidak ada laporan yang menunggu pemeriksaan.');
@@ -1335,12 +1533,12 @@
       ? terjadwal.map(function (d) {
           var l = cariLaporan(d.laporanId);
           return '<a class="butir-antrean" href="#/distribusi/' + esc(d.laporanId) + '">' +
-            '<span class="skor-antrean" style="font-size:19px;padding-top:4px">' +
-              fmtTanggalPendek(d.tanggal) + '<small>jadwal</small></span>' +
+            '<span class="kotak-ikon">' + ikon('tangki') + '</span>' +
             '<span class="utama"><span class="baris1">' + esc(d.laporanId) + ' &middot; ' +
-              esc(l ? l.dusun : '-') + '</span><br>' +
-            '<span class="baris2">' + (l ? l.keluarga + ' keluarga &middot; ' : '') +
-              fmtAngka(d.volumeLiter) + ' liter &middot; ' + esc(d.petugas) + '</span></span>' +
+              esc(l ? l.dusun : '-') + '</span>' +
+            '<span class="baris2">' + fmtTanggalSingkat(d.tanggal) + ' &middot; ' +
+              (l ? l.keluarga + ' keluarga &middot; ' : '') +
+              fmtAngka(d.volumeLiter) + ' liter</span></span>' +
             badgeStatus('Terjadwal') + '</a>';
         }).join('')
       : kosongHtml('Belum ada jadwal', 'Belum ada tangki yang dijadwalkan berangkat.');
@@ -1350,17 +1548,53 @@
         (!dusunDasbor || l.dusun === dusunDasbor);
     })).slice(0, 6);
 
-    var isi = kepalaHalaman('Ruang petugas / dasbor posko', 'Dasbor petugas',
-        'Desa Ban, Karangasem · ringkasan catatan sampai ' +
-        fmtTanggal(tanggalAcuanSkor()) + '.') +
-      stripKpi(s) +
-      '<div class="duo-sama">' +
-        '<section class="kartu"><h2 class="kartu-judul">Laporan masuk 7 hari terakhir</h2>' +
-          '<p class="kartu-sub">Jumlah pengajuan per hari. Kemarau belum menunjukkan ' +
-            'tanda melandai.</p>' + grafikTren() + '</section>' +
-        '<section class="kartu"><h2 class="kartu-judul">Komposisi status</h2>' +
-          '<p class="kartu-sub">Sebaran seluruh laporan di buku catatan posko.</p>' +
-          grafikDonat() + '</section>' +
+    var hero = '<section class="hero-card">' +
+      '<span class="hero-card-label">Total air disalurkan</span>' +
+      '<span class="hero-card-angka">' + fmtAngka(s.airTercatat) +
+        ' <small>liter</small></span>' +
+      '<span class="hero-card-sub">' + fmtAngka(s.keluargaPenerima) +
+        ' keluarga menerima dari ' + fmtAngka(s.penyaluranSelesai) +
+        ' penyaluran selesai.</span>' +
+      '<span class="hero-card-kaki"><span>Stok tangki ' +
+        fmtAngka(db.stok.sisa) + ' L</span>' +
+        '<a href="#/rekapitulasi">Lihat rekap ' + ikon('panah') + '</a></span>' +
+      '</section>';
+
+    var isi = kepalaHalaman('Ruang petugas', 'Dasbor',
+        'Ringkasan bantuan air Desa Ban, Karangasem sampai ' +
+        fmtTanggal(acuan) + '.',
+        '<a class="btn btn-garis" href="#/rekapitulasi">' + ikon('unduh') +
+          'Rekap</a>' +
+        '<a class="btn btn-primer" href="#/verifikasi">' + ikon('plus') +
+          'Periksa laporan</a>') +
+      '<div class="baris-kpi dengan-hero">' + hero +
+        kartuKpi('Laporan masuk', fmtAngka(s.total),
+          deltaHtml(deltaMasuk, '7 hari terakhir', false)) +
+        kartuKpi('Menunggu verifikasi', fmtAngka(s.menunggu),
+          deltaHtml(null, 'perlu diperiksa petugas')) +
+        kartuKpi('Selesai ditangani', fmtAngka(s.selesai),
+          deltaHtml(null, Math.round(persenSelesai) + '% dari semua laporan')) +
+      '</div>' +
+      '<div class="grid-grafik">' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Laporan masuk vs penyaluran</h2>' +
+          '<p class="kartu-sub">Per hari, 7 hari terakhir.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikBatangBerpasangan() + '</section>' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Penyelesaian laporan</h2>' +
+          '<p class="kartu-sub">' + s.selesai + ' dari ' + s.total +
+          ' laporan sudah selesai.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikGauge(persenSelesai, 'laporan selesai') +
+          '<div class="gauge-kaki"><span>Stok tangki</span><b>' +
+          Math.round(persenStok) + '% &middot; ' + fmtAngka(db.stok.sisa) +
+          ' L</b></div></section>' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Volume air disalurkan</h2>' +
+          '<p class="kartu-sub">Liter per hari, 7 hari terakhir.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikGarisAir() + '</section>' +
       '</div>' +
       '<div class="duo jarak-atas">' +
         '<section class="kartu"><h2 class="kartu-judul">Peta dusun Desa Ban</h2>' +
@@ -1372,16 +1606,19 @@
           tabelLaporan(daftarDusun, true, user) +
         '</section>' +
         '<div>' +
-          '<section class="kartu"><h2 class="kartu-judul">Antrean prioritas</h2>' +
-            '<p class="kartu-sub">Menunggu verifikasi, diurutkan dari skor tertinggi.</p>' +
+          '<section class="kartu"><h2 class="kartu-judul">Komposisi status</h2>' +
+            '<p class="kartu-sub">Sebaran seluruh laporan yang tercatat.</p>' +
+            grafikDonat() + '</section>' +
+          '<section class="kartu jarak-atas"><h2 class="kartu-judul">Antrean prioritas</h2>' +
+            '<p class="kartu-sub">Menunggu verifikasi, skor tertinggi dulu.</p>' +
             listPrioritas +
-            '<p class="jarak-atas"><a href="#/verifikasi">Buka meja verifikasi ' +
-              ikon('panah') + '</a></p></section>' +
+            '<p class="jarak-atas"><a class="tautan-aksi" href="#/verifikasi">' +
+              'Buka verifikasi ' + ikon('panah') + '</a></p></section>' +
           '<section class="kartu jarak-atas"><h2 class="kartu-judul">Jadwal tangki terdekat</h2>' +
             '<p class="kartu-sub">Penyaluran yang sudah dijanjikan ke warga.</p>' +
             listJadwal +
-            '<p class="jarak-atas"><a href="#/distribusi">Atur distribusi ' +
-              ikon('panah') + '</a></p></section>' +
+            '<p class="jarak-atas"><a class="tautan-aksi" href="#/distribusi">' +
+              'Atur distribusi ' + ikon('panah') + '</a></p></section>' +
         '</div>' +
       '</div>';
 
@@ -1407,7 +1644,7 @@
       })
       .slice(0, 6);
 
-    var kepala = kepalaHalaman('Ruang petugas / meja verifikasi', 'Verifikasi laporan',
+    var kepala = kepalaHalaman('Ruang petugas', 'Verifikasi laporan',
       'Periksa pengajuan warga dan tentukan keputusannya. Skor hanya membantu urutan.');
 
     var segmen = '<div class="toolbar tanpa-cetak"><div class="segmen" role="group" ' +
@@ -1416,7 +1653,7 @@
        ['diputuskan', 'Sudah diputuskan']].map(function (o) {
         return '<button type="button" data-aksi="saring-verifikasi" data-nilai="' + o[0] + '"' +
           (saringVerifikasi === o[0] ? ' class="aktif"' : '') + '>' + o[1] + '</button>';
-      }).join('') + '</div></div>';
+      }).join('') + '</div>' + toggleMode(modeVerifikasi, 'mode-verifikasi') + '</div>';
 
     var riwayatKeputusan = '<section class="kartu jarak-atas">' +
       '<h2 class="kartu-judul">Keputusan terakhir</h2>' +
@@ -1425,11 +1662,11 @@
         ? diputuskan.map(function (r) {
             var l = cariLaporan(r.laporanId);
             return '<a class="butir-antrean" href="#/detail/' + esc(r.laporanId) + '">' +
-              '<span class="skor-antrean" style="font-size:17px;padding-top:5px">' +
-                fmtTanggalPendek(r.tanggal) + '<small>keputusan</small></span>' +
+              '<span class="kotak-ikon">' + ikon('kalender') + '</span>' +
               '<span class="utama"><span class="baris1">' + esc(r.laporanId) + ' &middot; ' +
                 esc(r.judul) + '</span><br>' +
-              '<span class="baris2">' + esc(l ? l.dusun + ', ' + l.wilayah + ' &middot; ' : '') +
+              '<span class="baris2">' + fmtTanggalSingkat(r.tanggal) + ' &middot; ' +
+                esc(l ? l.dusun + ', ' + l.wilayah + ' &middot; ' : '') +
                 esc(r.keterangan) + '</span></span>' +
               (l ? badgeStatus(l.status) : '') + '</a>';
           }).join('')
@@ -1520,8 +1757,8 @@
           '<div class="judul-badge"><h2 class="kartu-judul">Rekomendasi prioritas</h2>' +
             '<span class="badge badge-' + s.label.toLowerCase() + '">' + s.label + '</span></div>' +
           '<p class="kartu-sub">Skor simulasi untuk ' + esc(terpilih.id) + '</p>' +
-          '<div class="skor-besar">' + s.total + ' <small>/ 12</small></div>' +
-          '<div class="meteran"><div style="width:' + persen + '%"></div></div>' +
+          '<div class="skor-besar">' + s.total + ' <small>/ 12 poin</small></div>' +
+          grafikGauge(persen, 'dari skor maksimum') +
           '<ul class="rincian-skor">' +
             '<li><span>Ketersediaan air (' + esc(terpilih.kondisi) + ')</span><b>' +
               s.ketersediaan + ' poin</b></li>' +
@@ -1535,14 +1772,22 @@
         '</aside>' +
       '</div>' +
       '<section class="kartu jarak-atas">' +
-        '<h2 class="kartu-judul">Antrean penanganan</h2>' +
-        '<p class="kartu-sub">' + menunggu.length +
-          ' laporan menunggu, diurutkan dari skor prioritas tertinggi.</p>' +
-        '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
-          '<th>ID laporan</th><th>Dusun / wilayah</th><th>Tanggal</th><th>Keluarga</th>' +
-          '<th>Kebutuhan</th><th>Skor</th><th>Aksi</th>' +
-        '</tr></thead><tbody>' + barisAntrean + '</tbody></table></div>' +
-        '<div class="list-mobile">' + listAntrean + '</div>' +
+        '<h2 class="kartu-judul">' +
+          (modeVerifikasi === 'board' ? 'Board laporan per status' : 'Antrean penanganan') +
+          '</h2>' +
+        '<p class="kartu-sub">' + (modeVerifikasi === 'board'
+          ? 'Semua laporan aktif, dikelompokkan menurut statusnya. Klik kartu untuk membuka.'
+          : menunggu.length + ' laporan menunggu, diurutkan dari skor prioritas tertinggi.') +
+          '</p>' +
+        (modeVerifikasi === 'board'
+          ? boardLaporan(db.laporan.filter(function (l) {
+              return l.status !== 'Dibatalkan';
+            }), user)
+          : '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+            '<th>ID laporan</th><th>Dusun / wilayah</th><th>Tanggal</th><th>Keluarga</th>' +
+            '<th>Kebutuhan</th><th>Skor</th><th>Aksi</th>' +
+            '</tr></thead><tbody>' + barisAntrean + '</tbody></table></div>' +
+            '<div class="list-mobile">' + listAntrean + '</div>') +
       '</section>' +
       (saringVerifikasi === 'semua' ? riwayatKeputusan : '');
 
@@ -1555,13 +1800,17 @@
     var stok = db.stok;
     var persen = stok.kapasitas
       ? Math.max(0, Math.min(100, Math.round(stok.sisa / stok.kapasitas * 100))) : 0;
-    return '<section class="kartu"><h2 class="kartu-judul">Stok tangki posko</h2>' +
-      '<p class="kartu-sub">Air siap angkut di tandon posko. Berkurang setiap ' +
+    return '<section class="kartu"><h2 class="kartu-judul">Stok tangki</h2>' +
+      '<p class="kartu-sub">Air siap angkut di tandon. Berkurang setiap ' +
         'penyaluran selesai, bertambah saat diisi ulang dari sumber.</p>' +
-      '<div class="stok-visual' + (persen < 25 ? ' rendah' : '') + '">' +
-        '<div class="isi-stok" style="width:' + persen + '%"></div></div>' +
-      '<div class="stok-angka"><span>Sisa <b>' + fmtAngka(stok.sisa) + ' L</b></span>' +
-        '<span>' + persen + '% dari kapasitas ' + fmtAngka(stok.kapasitas) + ' L</span></div>' +
+      '<div class="stok-baris"><div class="stok-gauge">' +
+        grafikGauge(persen, 'stok tersisa') + '</div>' +
+      '<div class="stok-detail"><div class="stok-angka"><span>Sisa stok</span>' +
+        '<b>' + fmtAngka(stok.sisa) + ' L</b></div>' +
+      '<div class="stok-angka"><span>Kapasitas tangki</span>' +
+        '<b>' + fmtAngka(stok.kapasitas) + ' L</b></div>' +
+      '<div class="meteran' + (persen < 25 ? ' rendah' : '') +
+        '"><div style="width:' + persen + '%"></div></div></div></div>' +
       (persen < 25
         ? '<div class="catatan"><b>Stok menipis</b><br>Jadwalkan pengisian ulang ' +
           'sebelum tangki berikutnya berangkat.</div>' : '') +
@@ -1692,7 +1941,7 @@
           'Tidak ada laporan berstatus Disetujui atau Ditangani saat ini.',
           '<a class="btn btn-primer" href="#/verifikasi">Verifikasi laporan dulu</a>');
 
-    var isi = kepalaHalaman('Ruang petugas / distribusi', 'Distribusi air',
+    var isi = kepalaHalaman('Ruang petugas', 'Distribusi air',
         'Jadwalkan tangki, tandai realisasinya, dan jaga stok posko tetap tercatat.') +
       panelStok() +
       '<div class="duo-balik jarak-atas">' +
@@ -1718,7 +1967,7 @@
               : kosongHtml('Tidak ada jadwal', 'Belum ada tangki yang dijadwalkan berangkat.')) +
           '</section>' +
           '<section class="kartu jarak-atas"><h2 class="kartu-judul">Riwayat penyaluran</h2>' +
-            '<p class="kartu-sub">' + riwayatSalur.length + ' catatan di buku posko.</p>' +
+            '<p class="kartu-sub">' + riwayatSalur.length + ' catatan penyaluran.</p>' +
             (riwayatSalur.length
               ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
                 '<th>ID</th><th>Dusun</th><th>Tanggal</th><th>Volume</th><th>Status</th><th>Aksi</th>' +
@@ -1727,7 +1976,7 @@
                 '</tbody></table></div>' +
                 '<div class="list-mobile">' +
                 riwayatSalur.map(listDistribusi).join('') + '</div>'
-              : kosongHtml('Buku masih kosong', 'Belum ada penyaluran tercatat.')) +
+              : kosongHtml('Belum ada catatan', 'Belum ada penyaluran tercatat.')) +
           '</section>' +
         '</div>' +
       '</div>';
@@ -1798,13 +2047,8 @@
         badgeStatus('Selesai') + '</a>';
     }).join('');
 
-    function selKpi(nilai, label, sorot) {
-      return '<div class="sel-kpi' + (sorot ? ' sorot' : '') + '">' +
-        '<div class="nilai">' + nilai + '</div>' +
-        '<div class="label">' + esc(label) + '</div></div>';
-    }
 
-    var isi = kepalaHalaman('Ruang petugas / rekapitulasi', 'Rekap penyaluran',
+    var isi = kepalaHalaman('Ruang petugas', 'Rekap penyaluran',
         'Hanya penyaluran berstatus Selesai yang dihitung. Rentang bawaan ' +
         '1–9 Desember 2026 untuk Desa Ban, sesuai catatan awal posko.',
         '<span class="tanpa-cetak" style="display:inline-flex;gap:10px;flex-wrap:wrap">' +
@@ -1825,10 +2069,13 @@
           '<button type="button" class="btn btn-primer" data-aksi="terapkan-rekap">' +
             'Terapkan saringan</button>' +
         '</div></section>' +
-      '<div class="strip-kpi strip-kpi-3 jarak-atas">' +
-        selKpi(fmtAngka(airDisalurkan) + ' <small>L</small>', 'Air disalurkan', true) +
-        selKpi(fmtAngka(keluargaPenerima), 'Keluarga penerima') +
-        selKpi(fmtAngka(selesai.length), 'Penyaluran selesai') +
+      '<div class="baris-kpi tiga jarak-atas">' +
+        kartuKpi('Air disalurkan', fmtAngka(airDisalurkan) + ' <small>L</small>',
+          deltaHtml(null, 'pada saringan ini')) +
+        kartuKpi('Keluarga penerima', fmtAngka(keluargaPenerima),
+          deltaHtml(null, 'keluarga terbantu')) +
+        kartuKpi('Penyaluran selesai', fmtAngka(selesai.length),
+          deltaHtml(null, 'catatan terealisasi')) +
       '</div>' +
       '<div class="duo-sama">' +
         '<section class="kartu"><h2 class="kartu-judul">Volume per dusun</h2>' +
@@ -1857,9 +2104,9 @@
 
   function tampilanTidakDitemukan(user) {
     var isi = kepalaHalaman('Siaga Air', 'Halaman tidak ditemukan',
-      'Alamat itu tidak ada di buku catatan posko. Mungkin tautannya salah ketik.') +
+      'Alamat itu tidak ditemukan. Mungkin tautannya salah ketik.') +
       '<section class="kartu">' +
-      kosongHtml('Jalan buntu di pematang',
+      kosongHtml('Halaman tidak ditemukan',
         'Kembali ke halaman utama dan lanjut dari sana.',
         '<a class="btn btn-primer" href="' +
           (user && user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya') +
@@ -1991,7 +2238,7 @@
 
   function nilai(id) {
     var el = document.getElementById(id);
-    return el ? el.value.trim() : '';
+    return el ? String(el.value).trim() : '';
   }
 
   function tanganiMasuk() {
@@ -2004,7 +2251,7 @@
       return;
     }
     localStorage.setItem(KUNCI_SESI, user.email);
-    toast('Selamat datang di posko, ' + user.nama + '.');
+    toast('Selamat datang, ' + user.nama + '.');
     location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
   }
 
@@ -2115,7 +2362,7 @@
       id + ' dari ' + dusun + ', ' + wilayah + ' menunggu pemeriksaan.');
     if (!simpanDb(db)) return;
     infoDialog('Laporan terkirim',
-      'Laporan ' + id + ' sudah tercatat di buku posko dan menunggu verifikasi. ' +
+      'Laporan ' + id + ' sudah tercatat dan menunggu verifikasi. ' +
       'Kabar perubahannya akan muncul di lonceng notifikasi.')
       .then(function () { location.hash = '#/detail/' + id; });
   }
@@ -2371,7 +2618,7 @@
     if (aksi === 'keluar') {
       localStorage.removeItem(KUNCI_SESI);
       panelNotifTerbuka = false;
-      toast('Kamu sudah keluar dari posko.');
+      toast('Kamu sudah keluar.');
       location.hash = '#/masuk';
     } else if (aksi === 'lihat-sandi') {
       var input = document.getElementById(tombol.getAttribute('data-target'));
@@ -2402,7 +2649,7 @@
     } else if (aksi === 'reset-data') {
       konfirmasi('Reset data demo?',
         'Semua akun terdaftar, laporan, foto, notifikasi, dan catatan penyaluran ' +
-        'di browser ini akan dihapus dan diganti contoh awal posko.',
+        'di browser ini akan dihapus dan diganti data contoh awal.',
         'Ya, reset').then(function (ya) {
           if (!ya) return;
           db = window.SIAGA.buatSeed();
@@ -2411,10 +2658,12 @@
           panelNotifTerbuka = false;
           saringLaporanSaya = { kata: '', status: 'semua', urut: 'terbaru' };
           saringVerifikasi = 'semua';
+          modeLaporanSaya = 'tabel';
+          modeVerifikasi = 'tabel';
           dusunDasbor = null;
           editDistribusiId = null;
           rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
-          toast('Buku catatan posko sudah direset ke contoh awal.');
+          toast('Data demo sudah direset ke contoh awal.');
           location.hash = '#/masuk';
           render();
         });
@@ -2461,6 +2710,15 @@
       if (inputFoto) inputFoto.value = '';
       tombol.remove();
       toast('Foto dihapus dari laporan.');
+    } else if (aksi === 'saring-status-segmen') {
+      saringLaporanSaya.status = tombol.getAttribute('data-nilai');
+      render();
+    } else if (aksi === 'mode-laporan-saya') {
+      modeLaporanSaya = tombol.getAttribute('data-nilai');
+      render();
+    } else if (aksi === 'mode-verifikasi') {
+      modeVerifikasi = tombol.getAttribute('data-nilai');
+      render();
     } else if (aksi === 'saring-verifikasi') {
       saringVerifikasi = tombol.getAttribute('data-nilai');
       render();
@@ -2505,7 +2763,7 @@
       konfirmasi('Hapus catatan penyaluran?',
         'Catatan ' + catatanHapus.laporanId + ' sebesar ' +
         fmtAngka(catatanHapus.volumeLiter) + ' liter (' + catatanHapus.status +
-        ') akan dihapus dari buku posko' +
+        ') akan dihapus dari catatan' +
         (catatanHapus.status === 'Selesai'
           ? ' dan stok tangki dikembalikan' : '') + '.',
         'Ya, hapus').then(function (ya) {
@@ -2573,7 +2831,7 @@
     var ruteWarga = ['laporan-saya', 'buat-laporan', 'edit-laporan'];
     var rutePetugas = ['dasbor', 'verifikasi', 'distribusi', 'rekapitulasi'];
     if (user.peran === 'warga' && rutePetugas.indexOf(rute) !== -1) {
-      toast('Halaman itu khusus petugas posko.');
+      toast('Halaman itu khusus petugas.');
       location.hash = '#/laporan-saya';
       return;
     }
