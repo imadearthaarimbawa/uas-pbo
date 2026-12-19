@@ -229,6 +229,28 @@ sendiri. Setiap perubahan status menulis baris `riwayat_status` +
 | GET    | `api/notifikasi.php`  | Notifikasi user sesi                                |
 | PATCH  | `api/notifikasi.php`  | Tandai dibaca (`{semua:true}` atau `{id}`)          |
 
+### Struktur OOP (konsep PBO)
+
+Backend PHP disusun berorientasi objek. File di `api/*.php` hanya
+pembungkus tipis (URL, metode HTTP, dan kontrak JSON tidak berubah);
+logika tiap endpoint hidup di class controller pada `app/Controllers/`:
+
+- **Abstraksi** — `ApiController` adalah abstract class yang menetapkan
+  kontrak `abstract public function handle(): void;` untuk semua endpoint.
+- **Inheritance** — `AuthController`, `BootstrapController`,
+  `HealthController`, `LaporanController`, `DistribusiController`, dan
+  `NotifikasiController` mewarisi (`extends`) `ApiController`.
+- **Polymorphism** — tiap controller meng-override `handle()` dengan
+  perilaku endpoint-nya sendiri; pemanggilan `handle()` yang sama
+  menjalankan implementasi class turunannya masing-masing.
+- **Enkapsulasi** — `DatabaseConnection` (di `api/config.php`)
+  menyembunyikan koneksi PDO + cache galat di properti `private static`,
+  `JsonResponse` mengenkapsulasi pengiriman JSON + status HTTP, dan
+  `JsonRequest` mengenkapsulasi pembacaan body JSON. Fungsi pembantu lama
+  di `api/config.php` dipertahankan sebagai adapter kompatibilitas.
+
+Detail refactor ada di `OOP-REFACTOR.md`.
+
 ## Struktur folder
 
 ```
@@ -239,14 +261,18 @@ uas-pbo/
 ├── js/
 │   ├── data.js           # seed, statistik, skor prioritas, estimasi, tren
 │   └── app.js            # routing hash, semua layar, grafik & peta SVG
-├── api/                  # PHP vanilla (PDO MySQL) untuk Laragon
-│   ├── config.php        # koneksi database, sesi, guard peran, pemformat
-│   ├── health.php        # deteksi mode API vs demo lokal
-│   ├── auth.php          # masuk / daftar / keluar / profil / ganti sandi
-│   ├── bootstrap.php     # muatan awal setelah masuk
-│   ├── laporan.php       # daftar/detail, buat, verifikasi, ubah, batal
-│   ├── distribusi.php    # penyaluran + stok tangki (khusus petugas)
-│   └── notifikasi.php    # daftar + tandai dibaca
+├── api/                  # pembungkus endpoint tipis (URL tetap) untuk Laragon
+│   ├── config.php        # DatabaseConnection/JsonResponse/JsonRequest, sesi, guard
+│   ├── index.php         # 404 JSON untuk endpoint tak dikenal
+│   ├── health.php        # -> HealthController (deteksi mode API vs demo lokal)
+│   ├── auth.php          # -> AuthController (masuk/daftar/keluar/profil/sandi)
+│   ├── bootstrap.php     # -> BootstrapController (muatan awal setelah masuk)
+│   ├── laporan.php       # -> LaporanController (buat, verifikasi, ubah, batal)
+│   ├── distribusi.php    # -> DistribusiController (penyaluran + stok tangki)
+│   └── notifikasi.php    # -> NotifikasiController (daftar + tandai dibaca)
+├── app/
+│   └── Controllers/      # ApiController (abstract) + 6 controller turunan
+├── OOP-REFACTOR.md       # catatan refactor OOP
 ├── database/
 │   └── schema.sql        # CREATE DATABASE + tabel + data contoh (impor di phpMyAdmin)
 ├── assets/               # (logo memakai inline SVG, folder ini cadangan)

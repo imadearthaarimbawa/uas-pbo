@@ -41,30 +41,7 @@ if (session_status() === PHP_SESSION_NONE) {
 /** Coba konek; kembalikan PDO atau null (pesan galat di $galat). */
 function koneksiDb(&$galat = null): ?PDO
 {
-    static $pdo = null;
-    static $galatTersimpan = null;
-    if ($pdo !== null) {
-        return $pdo;
-    }
-    if ($galatTersimpan !== null) {
-        $galat = $galatTersimpan;
-        return null;
-    }
-    $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
-    try {
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
-        return $pdo;
-    } catch (PDOException $e) {
-        $galatTersimpan = 'Gagal terhubung ke database siaga_air. Pastikan '
-            . 'Apache dan MySQL di Laragon sudah Start, lalu impor '
-            . 'database/schema.sql lewat phpMyAdmin.';
-        $galat = $galatTersimpan;
-        return null;
-    }
+    return DatabaseConnection::connect($galat);
 }
 
 function db(): PDO
@@ -79,17 +56,13 @@ function db(): PDO
 
 function kirimJson(int $kode, $data): void
 {
-    http_response_code($kode);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE);
-    exit;
+    JsonResponse::send($kode, $data);
 }
 
 /** Baca body request JSON menjadi array asosiatif. */
 function bacaBody(): array
 {
-    $mentah = file_get_contents('php://input');
-    $data = json_decode($mentah, true);
-    return is_array($data) ? $data : [];
+    return JsonRequest::body();
 }
 
 /* ---------------- Sesi & guard peran ---------------- */
@@ -327,3 +300,57 @@ function tambahNotifikasiPetugas(PDO $pdo, string $laporanId, string $judul, str
         tambahNotifikasi($pdo, $petugas['email'], $laporanId, $judul, $pesan);
     }
 }
+
+
+/* ==================== OOP infrastructure layer ==================== */
+
+/** Encapsulates the shared PDO connection and its cached failure state. */
+final class DatabaseConnection
+{
+    private static ?PDO $connection = null;
+    private static ?string $lastError = null;
+
+    public static function connect(?string &$error = null): ?PDO
+    {
+        if (self::$connection !== null) return self::$connection;
+        if (self::$lastError !== null) { $error = self::$lastError; return null; }
+        $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
+        try {
+            self::$connection = new PDO($dsn, DB_USER, DB_PASS, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+            return self::$connection;
+        } catch (PDOException $e) {
+            self::$lastError = 'Gagal terhubung ke database siaga_air. Pastikan '
+                . 'Apache dan MySQL di Laragon sudah Start, lalu impor '
+                . 'database/schema.sql lewat phpMyAdmin.';
+            $error = self::$lastError;
+            return null;
+        }
+    }
+}
+
+/** Encapsulates JSON response output and HTTP status handling. */
+final class JsonResponse
+{
+    public static function send(int $status, $payload): void
+    {
+        http_response_code($status);
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
+/** Encapsulates decoding of JSON request bodies. */
+final class JsonRequest
+{
+    public static function body(): array
+    {
+        $decoded = json_decode(file_get_contents('php://input'), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+}
+
+// Backward-compatible procedural adapters preserve all existing API helpers.
