@@ -15,15 +15,14 @@ final class AuthController extends ApiController
          *
          * GET  api/auth.php                       user sesi saat ini (401 bila belum masuk)
          * POST api/auth.php {aksi:"masuk", email, password}
-         * POST api/auth.php {aksi:"daftar", nama, email, telepon, password}
-         * POST api/auth.php {aksi:"keluar"}
+                 * POST api/auth.php {aksi:"keluar"}
          * POST api/auth.php {aksi:"profil", nama, telepon}            (wajib sesi)
          * POST api/auth.php {aksi:"ganti_sandi", password_lama,
          *                    password_baru}                            (wajib sesi)
          *
-         * Profil/ganti sandi selalu memakai user dari sesi, bukan email dari
-         * body, supaya akun lain tidak bisa diubah. Akun demo:
-         * warga@siagaair.id / warga123, petugas@siagaair.id / petugas123.
+         * Registrasi publik DITUTUP: akun pelapor/petugas/admin dibuat
+         * admin lewat api/admin.php. Profil/ganti sandi selalu memakai
+         * user dari sesi, bukan email dari body.
          */
 
 
@@ -55,50 +54,16 @@ final class AuthController extends ApiController
             if (!$user || !password_verify($b['password'], $user['password_hash'])) {
                 kirimJson(401, ['error' => 'Email atau kata sandi salah.']);
             }
+            if (isset($user['aktif']) && !(int) $user['aktif']) {
+                kirimJson(403, ['error' => 'Akun ini dinonaktifkan admin. Hubungi admin Siaga Air.']);
+            }
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int) $user['id'];
             kirimJson(200, ['user' => userPublik($user)]);
         }
 
         if ($aksi === 'daftar') {
-            foreach (['nama', 'email', 'telepon', 'password'] as $kolom) {
-                if (empty($b[$kolom])) {
-                    kirimJson(422, ['error' => "Kolom '$kolom' wajib diisi."]);
-                }
-            }
-            if (!filter_var($b['email'], FILTER_VALIDATE_EMAIL)) {
-                kirimJson(422, ['error' => 'Format email tidak valid.']);
-            }
-            if (strlen($b['password']) < 6) {
-                kirimJson(422, ['error' => 'Kata sandi minimal 6 karakter.']);
-            }
-
-            $email = strtolower(trim($b['email']));
-            $stmt = $pdo->prepare('SELECT id FROM users WHERE email = :email');
-            $stmt->execute([':email' => $email]);
-            if ($stmt->fetch()) {
-                kirimJson(409, ['error' => 'Email sudah terdaftar. Silakan masuk.']);
-            }
-
-            $stmt = $pdo->prepare(
-                'INSERT INTO users (nama, email, password_hash, peran, telepon, wilayah)
-                 VALUES (:nama, :email, :password_hash, :peran, :telepon, :wilayah)'
-            );
-            $stmt->execute([
-                ':nama' => trim($b['nama']),
-                ':email' => $email,
-                ':password_hash' => password_hash($b['password'], PASSWORD_DEFAULT),
-                ':peran' => 'warga',
-                ':telepon' => trim($b['telepon']),
-                ':wilayah' => $b['wilayah'] ?? 'Desa Ban',
-            ]);
-
-            $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');
-            $stmt->execute([':id' => (int) $pdo->lastInsertId()]);
-            $user = $stmt->fetch();
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = (int) $user['id'];
-            kirimJson(201, ['user' => userPublik($user)]);
+            kirimJson(403, ['error' => 'Pendaftaran publik ditutup. Akun pelapor dibuat oleh admin Siaga Air.']);
         }
 
         if ($aksi === 'keluar') {
@@ -149,6 +114,6 @@ final class AuthController extends ApiController
             kirimJson(200, ['pesan' => 'Kata sandi berhasil diganti.']);
         }
 
-        kirimJson(422, ['error' => 'aksi harus "masuk", "daftar", "keluar", "profil", atau "ganti_sandi".']);
+        kirimJson(422, ['error' => 'aksi harus "masuk", "keluar", "profil", atau "ganti_sandi".']);
     }
 }

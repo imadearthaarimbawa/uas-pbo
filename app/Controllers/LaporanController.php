@@ -14,16 +14,16 @@ final class LaporanController extends ApiController
          * Siaga Air — endpoint laporan (mode API / Laragon, wajib sesi login).
          *
          * GET    api/laporan.php                  daftar laporan
-         *        (petugas: semua; warga: miliknya saja)
-         *        ?status=Menunggu  ?wilayah=Desa%20Ban  filter tambahan
+         *        (admin: semua; petugas: kabupatennya; pelapor: miliknya)
+         *        ?status=Menunggu  ?kabupaten=Kab.%20Badung  filter tambahan
          * GET    api/laporan.php?id=SA-026        detail + riwayat + distribusi
-         * POST   api/laporan.php                  buat laporan (khusus warga;
-         *        identitas pelapor diambil dari sesi, foto dataURL boleh ikut)
+         * POST   api/laporan.php                  buat laporan (khusus pelapor;
+         *        kabupaten/desa terkunci dari akun sesi, foto boleh ikut)
          * PATCH  api/laporan.php                  {id, status, alasan?}
          *        Disetujui/Ditolak: khusus petugas, dari status Menunggu,
          *        penolakan wajib alasan. Dibatalkan: khusus pemilik, dari Menunggu.
          * PUT    api/laporan.php                  ubah isi laporan Menunggu
-         *        milik sendiri (khusus warga).
+         *        milik sendiri (khusus pelapor).
          *
          * Setiap perubahan menulis baris riwayat_status + notifikasi dalam
          * satu transaksi MySQL.
@@ -43,12 +43,13 @@ final class LaporanController extends ApiController
             return $laporan ?: null;
         }
 
-        /** Warga hanya boleh menyentuh laporannya sendiri. */
+        /** Pelapor: miliknya. Petugas: kabupatennya. Admin: semua (baca). */
         function pastikanBolehAkses(array $laporan, array $user): void
         {
-            if ($user['peran'] !== 'petugas' && !laporanMilik($laporan, $user)) {
+            if ($user['peran'] === 'pelapor' && !laporanMilik($laporan, $user)) {
                 kirimJson(403, ['error' => 'Laporan ini bukan milikmu.']);
             }
+            pastikanWilayahPetugas($laporan, $user);
         }
 
         function validasiFoto($foto): ?string
@@ -93,9 +94,12 @@ final class LaporanController extends ApiController
 
             $where = [];
             $params = [];
-            if ($user['peran'] !== 'petugas') {
+            if ($user['peran'] === 'pelapor') {
                 $where[] = 'user_id = :user_id';
                 $params[':user_id'] = (int) $user['id'];
+            } elseif ($user['peran'] === 'petugas') {
+                $where[] = 'kabupaten = :kabupaten_sesi';
+                $params[':kabupaten_sesi'] = $user['kabupaten'];
             }
             if (!empty($_GET['status'])) {
                 $where[] = 'status = :status';
@@ -104,6 +108,10 @@ final class LaporanController extends ApiController
             if (!empty($_GET['wilayah'])) {
                 $where[] = 'wilayah = :wilayah';
                 $params[':wilayah'] = $_GET['wilayah'];
+            }
+            if (!empty($_GET['kabupaten'])) {
+                $where[] = 'kabupaten = :kabupaten';
+                $params[':kabupaten'] = $_GET['kabupaten'];
             }
 
             $sql = 'SELECT * FROM laporan';
@@ -118,10 +126,13 @@ final class LaporanController extends ApiController
         }
 
         if ($metode === 'POST') {
-            $user = wajibWarga($pdo);
+            $user = wajibPelapor($pdo);
             $b = bacaBody();
-            $wajib = ['pelapor', 'wilayah', 'dusun', 'keluarga',
+            $wajib = ['pelapor', 'dusun', 'keluarga',
                       'kebutuhan_liter', 'kondisi', 'deskripsi'];
+            if (empty($user['kabupaten']) || empty($user['desa'])) {
+                kirimJson(422, ['error' => 'Akun pelapor belum punya wilayah desa. Hubungi admin.']);
+            }
             foreach ($wajib as $kolom) {
                 if (!isset($b[$kolom]) || $b[$kolom] === '') {
                     kirimJson(422, ['error' => "Kolom '$kolom' wajib diisi."]);
@@ -146,22 +157,27 @@ final class LaporanController extends ApiController
 
                 $stmt = $pdo->prepare(
                     'INSERT INTO laporan
-                       (id, user_id, pelapor, email_pelapor, wilayah, dusun, alamat_wilayah,
-                        anggota_keluarga, keluarga, kebutuhan_liter, kondisi, deskripsi,
-                        kontak, telepon, foto, tanggal, status)
+                       (id, user_id, pelapor, email_pelapor, kabupaten, desa, wilayah, dusun,
+                        alamat_wilayah, anggota_keluarga, keluarga, kebutuhan_liter, kondisi,
+                        deskripsi, kontak, telepon, foto, tanggal, status)
                      VALUES
-                       (:id, :user_id, :pelapor, :email_pelapor, :wilayah, :dusun, :alamat_wilayah,
-                        :anggota_keluarga, :keluarga, :kebutuhan_liter, :kondisi, :deskripsi,
-                        :kontak, :telepon, :foto, CURDATE(), :status)'
+                       (:id, :user_id, :pelapor, :email_pelapor, :kabupaten, :desa, :wilayah,
+                        :dusun, :alamat_wilayah, :anggota_keluarga, :keluarga,
+                        :kebutuhan_liter, :kondisi, :deskripsi, :kontak, :telepon, :foto,
+                        CURDATE(), :status)'
                 );
                 $stmt->execute([
                     ':id' => $idBaru,
                     ':user_id' => (int) $user['id'],
                     ':pelapor' => trim($b['pelapor']),
                     ':email_pelapor' => $user['email'],
-                    ':wilayah' => trim($b['wilayah']),
+                    // Kabupaten/desa terkunci dari akun, body tidak dipercaya.
+                    ':kabupaten' => $user['kabupaten'],
+                    ':desa' => $user['desa'],
+                    ':wilayah' => $user['desa'],
                     ':dusun' => trim($b['dusun']),
-                    ':alamat_wilayah' => $b['alamat_wilayah'] ?? ($b['dusun'] . ', ' . $b['wilayah']),
+                    ':alamat_wilayah' => trim($b['dusun']) . ', ' . $user['desa']
+                        . ', ' . $user['kabupaten'],
                     ':anggota_keluarga' => isset($b['anggota_keluarga']) ? (int) $b['anggota_keluarga'] : null,
                     ':keluarga' => (int) $b['keluarga'],
                     ':kebutuhan_liter' => (int) $b['kebutuhan_liter'],
@@ -174,8 +190,9 @@ final class LaporanController extends ApiController
                 ]);
                 tambahRiwayat($pdo, $idBaru, 'Laporan diterima', 'Pengajuan tercatat.');
                 tambahNotifikasiPetugas($pdo, $idBaru, 'Laporan baru masuk',
-                    $idBaru . ' dari ' . $b['dusun'] . ', ' . $b['wilayah']
-                    . ' menunggu pemeriksaan.');
+                    $idBaru . ' dari ' . $b['dusun'] . ', ' . $user['desa']
+                    . ', ' . $user['kabupaten'] . ' menunggu pemeriksaan.',
+                    $user['kabupaten']);
                 $pdo->commit();
             } catch (PDOException $e) {
                 if ($pdo->inTransaction()) {
@@ -203,11 +220,12 @@ final class LaporanController extends ApiController
             }
 
             if ($b['status'] === 'Dibatalkan') {
-                wajibWarga($pdo);
+                wajibPelapor($pdo);
                 pastikanBolehAkses($laporanLama, $user);
             } else {
-                // Setujui/tolak khusus petugas.
+                // Setujui/tolak khusus petugas wilayah laporan itu.
                 wajibPetugas($pdo);
+                pastikanWilayahPetugas($laporanLama, $user);
             }
             if ($laporanLama['status'] !== 'Menunggu') {
                 kirimJson(422, ['error' => 'Laporan ini sudah tidak berstatus Menunggu, '
@@ -259,7 +277,7 @@ final class LaporanController extends ApiController
         }
 
         if ($metode === 'PUT') {
-            $user = wajibWarga($pdo);
+            $user = wajibPelapor($pdo);
             $b = bacaBody();
             if (empty($b['id'])) {
                 kirimJson(422, ['error' => 'Isi id laporan yang akan diubah.']);
@@ -282,9 +300,13 @@ final class LaporanController extends ApiController
                 $b['foto'] = validasiFoto($b['foto']);
             }
 
-            $kolomBoleh = ['pelapor', 'wilayah', 'dusun', 'alamat_wilayah',
+            // kabupaten/desa/wilayah tidak bisa diubah pelapor.
+            $kolomBoleh = ['pelapor', 'dusun',
                 'anggota_keluarga', 'keluarga', 'kebutuhan_liter', 'kondisi',
                 'deskripsi', 'kontak', 'telepon', 'foto'];
+            $b['alamat_wilayah'] = trim($b['dusun'] ?? $laporanLama['dusun'])
+                . ', ' . $user['desa'] . ', ' . $user['kabupaten'];
+            $kolomBoleh[] = 'alamat_wilayah';
             $set = [];
             $params = [':id' => $b['id']];
             foreach ($kolomBoleh as $kolom) {

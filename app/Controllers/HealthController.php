@@ -48,7 +48,7 @@ final class HealthController extends ApiController
                 ]);
             }
             // Tabel ada saja belum cukup: seed harus ikut terimpor, kalau tidak
-            // login demo gagal padahal indikator bilang terhubung.
+            // login akun awal gagal padahal indikator bilang terhubung.
             $pengguna = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
             $barisStok = (int) $pdo->query('SELECT COUNT(*) FROM stok_tangki')->fetchColumn();
             if ($pengguna < 1 || $barisStok < 1) {

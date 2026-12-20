@@ -3,9 +3,11 @@
  * Siaga Air — konfigurasi koneksi database + pembantu bersama API.
  *
  * Pengaturan bawaan Laragon: host localhost, user root, password kosong.
- * Kalau MySQL kamu memakai password, isi DB_PASS di bawah.
+ * Untuk InfinityFree: DB_HOST/DB_NAME/DB_USER/DB_PASS diisi dari panel
+ * MySQL InfinityFree (host BUKAN localhost, nama database & user
+ * berprefix, mis. if0_12345678_siaga_air). Lihat README bagian deploy.
  *
- * API ini hanya berjalan di server lokal (Laragon/Apache). Frontend
+ * API ini berjalan di Laragon lokal atau hosting PHP/MySQL. Frontend
  * mendeteksi mode lewat api/health.php: bila health sukses, semua data
  * dibaca/ditulis ke MySQL lewat endpoint di folder ini; bila gagal
  * (mis. GitHub Pages yang statis), frontend memakai localStorage.
@@ -76,7 +78,12 @@ function userPublik(array $user): array
         'email' => $user['email'],
         'peran' => $user['peran'],
         'telepon' => $user['telepon'],
-        'wilayah' => $user['wilayah'],
+        'kabupaten' => $user['kabupaten'] ?? null,
+        'desa' => $user['desa'] ?? null,
+        'aktif' => !isset($user['aktif']) || (bool) $user['aktif'],
+        'wilayah' => !empty($user['desa'])
+            ? $user['desa'] . ', ' . ($user['kabupaten'] ?? '')
+            : ($user['kabupaten'] ?? 'Provinsi Bali'),
     ];
 }
 
@@ -89,7 +96,10 @@ function penggunaSesi(PDO $pdo): ?array
     $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');
     $stmt->execute([':id' => (int) $_SESSION['user_id']]);
     $user = $stmt->fetch();
-    return $user ?: null;
+    if (!$user || (isset($user['aktif']) && !(int) $user['aktif'])) {
+        return null; // akun nonaktif dianggap tidak punya sesi
+    }
+    return $user;
 }
 
 /** Wajib masuk; balas 401 bila belum. Mengembalikan baris user. */
@@ -107,19 +117,45 @@ function wajibPetugas(PDO $pdo): array
 {
     $user = wajibLogin($pdo);
     if ($user['peran'] !== 'petugas') {
-        kirimJson(403, ['error' => 'Halaman ini khusus petugas posko.']);
+        kirimJson(403, ['error' => 'Halaman ini khusus petugas wilayah.']);
     }
     return $user;
 }
 
-/** Wajib warga; sesi petugas ditolak 403. */
-function wajibWarga(PDO $pdo): array
+/** Wajib pelapor; sesi petugas/admin ditolak 403. */
+function wajibPelapor(PDO $pdo): array
 {
     $user = wajibLogin($pdo);
-    if ($user['peran'] !== 'warga') {
-        kirimJson(403, ['error' => 'Halaman ini khusus warga. Petugas memantau dari dasbor.']);
+    if ($user['peran'] !== 'pelapor') {
+        kirimJson(403, ['error' => 'Halaman ini khusus pelapor desa.']);
     }
     return $user;
+}
+
+/** Alias lama supaya pemanggilan lama tidak pecah. */
+function wajibWarga(PDO $pdo): array
+{
+    return wajibPelapor($pdo);
+}
+
+/** Wajib admin; selain admin ditolak 403. */
+function wajibAdmin(PDO $pdo): array
+{
+    $user = wajibLogin($pdo);
+    if ($user['peran'] !== 'admin') {
+        kirimJson(403, ['error' => 'Halaman ini khusus admin Siaga Air.']);
+    }
+    return $user;
+}
+
+/** Petugas hanya boleh menangani laporan kabupatennya sendiri. */
+function pastikanWilayahPetugas(array $laporan, array $user): void
+{
+    if ($user['peran'] === 'petugas'
+        && ($laporan['kabupaten'] ?? null) !== ($user['kabupaten'] ?? null)) {
+        kirimJson(403, ['error' => 'Laporan ini di luar wilayah tugasmu ('
+            . ($user['kabupaten'] ?? '-') . ').']);
+    }
 }
 
 /**
@@ -141,6 +177,8 @@ function formatLaporan(array $l): array
         'userId' => isset($l['user_id']) && $l['user_id'] !== null ? (int) $l['user_id'] : null,
         'pelapor' => $l['pelapor'],
         'emailPelapor' => $l['email_pelapor'],
+        'kabupaten' => $l['kabupaten'] ?? null,
+        'desa' => $l['desa'] ?? $l['wilayah'],
         'wilayah' => $l['wilayah'],
         'dusun' => $l['dusun'],
         'alamatWilayah' => $l['alamat_wilayah'],
@@ -213,16 +251,26 @@ function ambilStokTangki(PDO $pdo, bool $kunci = false): array
 }
 
 /** Agregat seluruh data (untuk hero halaman masuk & dasbor). */
-function statistikGlobal(PDO $pdo): array
+function statistikGlobal(PDO $pdo, ?string $kabupaten = null): array
 {
-    $perStatus = $pdo->query(
-        'SELECT status, COUNT(*) AS jumlah FROM laporan GROUP BY status'
-    )->fetchAll();
+    $whereKab = $kabupaten ? ' WHERE kabupaten = :kabupaten' : '';
+    $stmtStatus = $pdo->prepare(
+        'SELECT status, COUNT(*) AS jumlah FROM laporan' . $whereKab . ' GROUP BY status'
+    );
+    $stmtStatus->execute($kabupaten ? [':kabupaten' => $kabupaten] : []);
+    $perStatus = $stmtStatus->fetchAll();
     $s = [
         'total' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditangani' => 0,
         'selesai' => 0, 'ditolak' => 0, 'dibatalkan' => 0,
         'airTercatat' => 0, 'penyaluranSelesai' => 0, 'keluargaPenerima' => 0,
+        'perKabupaten' => [],
     ];
+    foreach (['Kab. Badung', 'Kab. Bangli', 'Kab. Buleleng', 'Kab. Gianyar',
+              'Kab. Jembrana', 'Kab. Karangasem', 'Kab. Klungkung',
+              'Kab. Tabanan', 'Kota Denpasar'] as $kab) {
+        $s['perKabupaten'][$kab] = ['total' => 0, 'menunggu' => 0,
+            'selesai' => 0, 'airTercatat' => 0];
+    }
     foreach ($perStatus as $baris) {
         $kunci = strtolower($baris['status']);
         if (isset($s[$kunci])) {
@@ -232,14 +280,41 @@ function statistikGlobal(PDO $pdo): array
             $s['total'] += (int) $baris['jumlah'];
         }
     }
-    $salur = $pdo->query(
+    $stmtSalur = $pdo->prepare(
         "SELECT COALESCE(SUM(d.volume_liter), 0) AS air,
                 COUNT(*) AS penyaluran,
                 COALESCE(SUM(l.keluarga), 0) AS keluarga
            FROM distribusi d
            JOIN laporan l ON l.id = d.laporan_id
           WHERE d.status = 'Selesai'"
-    )->fetch();
+        . ($kabupaten ? ' AND l.kabupaten = :kabupaten' : '')
+    );
+    $stmtSalur->execute($kabupaten ? [':kabupaten' => $kabupaten] : []);
+    $salur = $stmtSalur->fetch();
+    $perKab = $pdo->query(
+        "SELECT kabupaten, status, COUNT(*) AS jumlah FROM laporan
+          WHERE status <> 'Dibatalkan' GROUP BY kabupaten, status"
+    )->fetchAll();
+    foreach ($perKab as $baris) {
+        if (!isset($s['perKabupaten'][$baris['kabupaten']])) continue;
+        $s['perKabupaten'][$baris['kabupaten']]['total'] += (int) $baris['jumlah'];
+        if ($baris['status'] === 'Menunggu') {
+            $s['perKabupaten'][$baris['kabupaten']]['menunggu'] = (int) $baris['jumlah'];
+        }
+        if ($baris['status'] === 'Selesai') {
+            $s['perKabupaten'][$baris['kabupaten']]['selesai'] = (int) $baris['jumlah'];
+        }
+    }
+    $airPerKab = $pdo->query(
+        "SELECT l.kabupaten, COALESCE(SUM(d.volume_liter), 0) AS air
+           FROM distribusi d JOIN laporan l ON l.id = d.laporan_id
+          WHERE d.status = 'Selesai' GROUP BY l.kabupaten"
+    )->fetchAll();
+    foreach ($airPerKab as $baris) {
+        if (isset($s['perKabupaten'][$baris['kabupaten']])) {
+            $s['perKabupaten'][$baris['kabupaten']]['airTercatat'] = (int) $baris['air'];
+        }
+    }
     $s['airTercatat'] = (int) $salur['air'];
     $s['penyaluranSelesai'] = (int) $salur['penyaluran'];
     $s['keluargaPenerima'] = (int) $salur['keluarga'];
@@ -247,7 +322,7 @@ function statistikGlobal(PDO $pdo): array
 }
 
 /** Tren laporan 7 hari, berakhir di tanggal laporan terbaru. */
-function trenLaporanServer(PDO $pdo): array
+function trenLaporanServer(PDO $pdo, ?string $kabupaten = null): array
 {
     $tren = [];
     $terbaru = $pdo->query('SELECT MAX(tanggal) FROM laporan')->fetchColumn();
@@ -255,10 +330,13 @@ function trenLaporanServer(PDO $pdo): array
         $stmt = $pdo->prepare(
             "SELECT COUNT(*) FROM laporan
               WHERE tanggal = :tanggal AND status <> 'Dibatalkan'"
+            . ($kabupaten ? ' AND kabupaten = :kabupaten' : '')
         );
         for ($i = 6; $i >= 0; $i--) {
             $tgl = date('Y-m-d', strtotime($terbaru . ' -' . $i . ' days'));
-            $stmt->execute([':tanggal' => $tgl]);
+            $params = [':tanggal' => $tgl];
+            if ($kabupaten) $params[':kabupaten'] = $kabupaten;
+            $stmt->execute($params);
             $tren[] = ['tanggal' => $tgl, 'jumlah' => (int) $stmt->fetchColumn()];
         }
     }
@@ -293,9 +371,15 @@ function tambahNotifikasi(PDO $pdo, string $email, ?string $laporanId, string $j
 }
 
 /** Notifikasi ke semua akun petugas (untuk laporan baru). */
-function tambahNotifikasiPetugas(PDO $pdo, string $laporanId, string $judul, string $pesan): void
+function tambahNotifikasiPetugas(PDO $pdo, string $laporanId, string $judul, string $pesan, ?string $kabupaten = null): void
 {
-    $stmt = $pdo->query("SELECT email FROM users WHERE peran = 'petugas'");
+    // Hanya petugas wilayah laporan itu (dan yang masih aktif).
+    $stmt = $pdo->prepare(
+        "SELECT email FROM users
+          WHERE peran = 'petugas' AND aktif = 1"
+        . ($kabupaten ? ' AND kabupaten = :kabupaten' : '')
+    );
+    $stmt->execute($kabupaten ? [':kabupaten' => $kabupaten] : []);
     foreach ($stmt->fetchAll() as $petugas) {
         tambahNotifikasi($pdo, $petugas['email'], $laporanId, $judul, $pesan);
     }
@@ -323,8 +407,9 @@ final class DatabaseConnection
             ]);
             return self::$connection;
         } catch (PDOException $e) {
-            self::$lastError = 'Gagal terhubung ke database siaga_air. Pastikan '
-                . 'Apache dan MySQL di Laragon sudah Start, lalu impor '
+            self::$lastError = 'Gagal terhubung ke database. Pastikan '
+                . 'MySQL menyala (Laragon Start / hosting aktif), kredensial '
+                . 'api/config.php benar, lalu impor '
                 . 'database/schema.sql lewat phpMyAdmin.';
             $error = self::$lastError;
             return null;

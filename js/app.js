@@ -2,19 +2,119 @@
  * Siaga Air — aplikasi SPA vanilla (tanpa framework).
  * Bahasa desain: dashboard bersih ala CRM modern (kartu putih, aksen teal air).
  * Routing hash (#/masuk, #/laporan-saya, ...) agar jalan di GitHub Pages.
+ * Lingkup Provinsi Bali: pelapor desa, petugas kabupaten/kota, admin.
  * Dua mode data, dideteksi otomatis lewat api/health.php:
- * - MODE API (Laragon): health sukses -> semua data dibaca/ditulis ke
- *   MySQL siaga_air lewat fetch ke folder api/ (sesi PHP).
+ * - MODE API (Laragon/InfinityFree): health sukses -> data MySQL
+ *   lewat fetch ke folder api/ (sesi PHP), terfilter peran+wilayah.
  * - MODE LOKAL (GitHub Pages): health gagal -> data di localStorage
- *   (kunci siaga_air_db_v3), perilaku persis seperti sebelumnya.
+ *   (kunci siaga_air_db_v4) dengan seed akun yang sama.
  */
 (function () {
   'use strict';
 
-  var KUNCI_DB = 'siaga_air_db_v3';
+  var KUNCI_DB = 'siaga_air_db_v4';
   var KUNCI_SESI = 'siaga_air_sesi_v1';
   var KUNCI_TEMA = 'siaga_air_tema';
   var app = document.getElementById('app');
+
+  /* ---------------- Hash kata sandi mode lokal ----------------
+   * Seed & localStorage hanya menyimpan hash SHA-256 kata sandi
+   * (passwordHash), tidak pernah plaintext. crypto.subtle dipakai
+   * bila tersedia (konteks aman); fallback implementasi SHA-256
+   * murni di bawah untuk file:// / konteks non-secure. */
+  function sha256HexMurni(teks) {
+    var K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+      0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+      0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+      0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+      0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+      0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+      0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+      0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+      0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var bytes = [];
+    var utf8 = unescape(encodeURIComponent(String(teks)));
+    for (var i = 0; i < utf8.length; i++) bytes.push(utf8.charCodeAt(i) & 0xff);
+    var bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (var b = 7; b >= 0; b--) {
+      bytes.push(Math.floor(bitLen / Math.pow(2, b * 8)) & 0xff);
+    }
+    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+    var w = new Array(64);
+    for (var blok = 0; blok < bytes.length; blok += 64) {
+      var t;
+      for (t = 0; t < 16; t++) {
+        w[t] = (bytes[blok + t * 4] << 24) | (bytes[blok + t * 4 + 1] << 16) |
+               (bytes[blok + t * 4 + 2] << 8) | bytes[blok + t * 4 + 3];
+      }
+      for (t = 16; t < 64; t++) {
+        var s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        var s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+      }
+      var a = H[0], bb = H[1], c = H[2], d = H[3];
+      var e = H[4], f = H[5], g = H[6], h = H[7];
+      for (t = 0; t < 64; t++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        var maj = (a & bb) ^ (a & c) ^ (bb & c);
+        var temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = bb; bb = a; a = (temp1 + temp2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + bb) | 0;
+      H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0;
+      H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    return H.map(function (x) {
+      return ('00000000' + (x >>> 0).toString(16)).slice(-8);
+    }).join('');
+  }
+
+  function hashSandi(teks) {
+    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+      return window.crypto.subtle
+        .digest('SHA-256', new window.TextEncoder().encode(String(teks)))
+        .then(function (buf) {
+          return Array.prototype.map.call(new Uint8Array(buf), function (x) {
+            return ('00' + x.toString(16)).slice(-2);
+          }).join('');
+        })
+        .catch(function () { return sha256HexMurni(teks); });
+    }
+    return Promise.resolve(sha256HexMurni(teks));
+  }
+
+  function sandiCocok(user, teks) {
+    if (!user) return Promise.resolve(false);
+    if (user.passwordHash) {
+      return hashSandi(teks).then(function (h) {
+        return h === user.passwordHash;
+      });
+    }
+    // Data lokal lama (sebelum perbaikan) mungkin masih plaintext:
+    // cocokkan lalu migrasikan ke hash dan hapus plaintext-nya.
+    if (typeof user.password === 'string') {
+      if (user.password !== teks) return Promise.resolve(false);
+      return hashSandi(teks).then(function (h) {
+        user.passwordHash = h;
+        delete user.password;
+        simpanDb(db);
+        return true;
+      });
+    }
+    return Promise.resolve(false);
+  }
 
   /* ---------------- Penyimpanan ---------------- */
 
@@ -26,6 +126,15 @@
         if (db && db.users && db.laporan && db.distribusi && db.riwayat) {
           if (!db.notifikasi) db.notifikasi = [];
           if (!db.stok) db.stok = { kapasitas: 20000, sisa: 13500 };
+          var adaPlaintext = false;
+          db.users.forEach(function (u) {
+            if (typeof u.password === 'string') {
+              u.passwordHash = sha256HexMurni(u.password);
+              delete u.password;
+              adaPlaintext = true;
+            }
+          });
+          if (adaPlaintext) simpanDb(db);
           return db;
         }
       }
@@ -40,7 +149,7 @@
       localStorage.setItem(KUNCI_DB, JSON.stringify(db));
       return true;
     } catch (e) {
-      toast('Penyimpanan browser penuh. Hapus foto laporan atau reset data demo.');
+      toast('Penyimpanan browser penuh. Hapus foto laporan atau reset data lokal.');
       return false;
     }
   }
@@ -67,7 +176,7 @@
     return '<div class="indikator-mode' + (modeApi ? ' api' : '') + '">' +
       '<span class="titik-mode" aria-hidden="true"></span>' +
       (modeApi
-        ? 'Terhubung ke MySQL (Laragon) &middot; database siaga_air'
+        ? 'Terhubung ke MySQL &middot; data tersimpan di server'
         : 'Mode demo lokal (browser) &middot; data di localStorage' +
           (galatHealth ? ' &middot; MySQL belum siap, cek api/health.php' : '')) +
       '</div>';
@@ -101,8 +210,8 @@
         return data;
       });
     }, function () {
-      throw new Error('Tidak bisa menghubungi server lokal. Pastikan ' +
-        'Apache dan MySQL di Laragon menyala, lalu coba lagi.');
+      throw new Error('Tidak bisa menghubungi server. Pastikan ' +
+        'MySQL/hosting menyala, lalu coba lagi.');
     });
   }
 
@@ -111,7 +220,7 @@
     statistikServer = data.statistik || statistikServer;
     if (data.tren) trenServer = data.tren;
     db = {
-      users: [data.user],
+      users: (data.users && data.users.length) ? data.users : [data.user],
       laporan: data.laporan || [],
       distribusi: data.distribusi || [],
       riwayat: data.riwayat || [],
@@ -174,7 +283,49 @@
     var email = sesiEmail();
     if (!email) return null;
     for (var i = 0; i < db.users.length; i++) {
-      if (db.users[i].email === email) return db.users[i];
+      if (db.users[i].email === email) {
+        return db.users[i].aktif === false ? null : db.users[i];
+      }
+    }
+    return null;
+  }
+
+  function labelPeran(user) {
+    if (!user) return '';
+    if (user.peran === 'admin') return 'Admin Siaga Air';
+    if (user.peran === 'petugas') return 'Petugas ' + (user.kabupaten || 'Bali');
+    return 'Pelapor ' + (user.desa || 'Bali');
+  }
+  function ruteAwal(user) {
+    return user && user.peran === 'pelapor' ? '#/laporan-saya' : '#/dasbor';
+  }
+  /* Laporan yang boleh dilihat user ini (mode lokal db berisi semua). */
+  function laporanTerlihat(user) {
+    if (!user) return [];
+    if (user.peran === 'admin') return db.laporan.slice();
+    if (user.peran === 'petugas') {
+      return db.laporan.filter(function (l) {
+        return l.kabupaten === user.kabupaten;
+      });
+    }
+    return db.laporan.filter(function (l) {
+      return l.emailPelapor === user.email;
+    });
+  }
+  function distribusiTerlihat(user) {
+    var ids = {};
+    laporanTerlihat(user).forEach(function (l) { ids[l.id] = true; });
+    return db.distribusi.filter(function (d) { return ids[d.laporanId]; });
+  }
+  function dbTerlihat(user) {
+    return { users: db.users, laporan: laporanTerlihat(user),
+      distribusi: distribusiTerlihat(user), riwayat: db.riwayat,
+      notifikasi: db.notifikasi, stok: db.stok };
+  }
+  function petugasWilayah(kabupaten) {
+    for (var i = 0; i < db.users.length; i++) {
+      if (db.users[i].peran === 'petugas' &&
+          db.users[i].kabupaten === kabupaten) return db.users[i];
     }
     return null;
   }
@@ -297,7 +448,7 @@
     db.laporan.forEach(function (l) {
       if (!maks || l.tanggal > maks) maks = l.tanggal;
     });
-    return maks;
+    return maks || hariIni();
   }
 
   function skor(laporan) {
@@ -363,7 +514,7 @@
       '<path d="M12 3.5c2.8 3.6 5 6.4 5 9.3a5 5 0 1 1-10 0c0-2.9 2.2-5.7 5-9.3z" ' +
       'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
       '</svg></span>' +
-      '<span class="logo-teks">Siaga Air<small>Desa Ban &middot; Karangasem</small></span></span>';
+      '<span class="logo-teks">Siaga Air<small>Provinsi Bali</small></span></span>';
   }
 
   var WARNA_AVATAR = ['#0e6e6e', '#083f3f', '#7fb5b0', '#2c5a7c', '#8a5a12', '#5d4a7a'];
@@ -431,15 +582,17 @@
   var panelNotifTerbuka = false;
   var saringLaporanSaya = { kata: '', status: 'semua', urut: 'terbaru' };
   var saringVerifikasi = 'semua';
-  var dusunDasbor = null;
+  var kabupatenDasbor = null;
+  var saringPengguna = { kata: '', peran: 'semua', kabupaten: 'semua' };
+  var editPenggunaId = null;
   var editDistribusiId = null;
   var modeLaporanSaya = 'tabel'; // 'tabel' | 'board'
   var modeVerifikasi = 'tabel';
-  var rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
+  var rekap = { dari: '2026-11-20', sampai: '2026-12-09', wilayah: 'semua', dusun: 'semua' };
   var fotoSementara = null; // dataURL foto pada form buat/edit laporan
 
   var MENU = {
-    warga: [
+    pelapor: [
       { rute: '#/laporan-saya', label: 'Laporan saya', kunci: 'laporan-saya', ikon: 'buku' },
       { rute: '#/buat-laporan', label: 'Buat laporan', kunci: 'buat-laporan', ikon: 'tambah' },
       { rute: '#/bantuan', label: 'Bantuan', kunci: 'bantuan', ikon: 'tanya' },
@@ -452,11 +605,18 @@
       { rute: '#/rekapitulasi', label: 'Rekap', kunci: 'rekapitulasi', ikon: 'rekap' },
       { rute: '#/bantuan', label: 'Bantuan', kunci: 'bantuan', ikon: 'tanya' },
       { rute: '#/profil', label: 'Profil', kunci: 'profil', ikon: 'orang' }
+    ],
+    admin: [
+      { rute: '#/dasbor', label: 'Dasbor Bali', kunci: 'dasbor', ikon: 'dasbor' },
+      { rute: '#/kelola-pengguna', label: 'Kelola pengguna', kunci: 'kelola-pengguna', ikon: 'pengguna' },
+      { rute: '#/rekapitulasi', label: 'Rekap', kunci: 'rekapitulasi', ikon: 'rekap' },
+      { rute: '#/bantuan', label: 'Bantuan', kunci: 'bantuan', ikon: 'tanya' },
+      { rute: '#/profil', label: 'Profil', kunci: 'profil', ikon: 'orang' }
     ]
   };
 
   function kerangka(user, menuAktif, isiHtml) {
-    var menunggu = db.laporan.filter(function (l) {
+    var menunggu = laporanTerlihat(user).filter(function (l) {
       return l.status === 'Menunggu';
     }).length;
     var notif = notifikasiPengguna(user);
@@ -476,11 +636,25 @@
       return m.kunci === 'bantuan' || m.kunci === 'profil';
     });
 
-    var tim = [
-      { nama: 'Petugas Desa Ban', peran: 'Koordinator posko', online: true },
-      { nama: 'Verifikator Lapangan', peran: 'Pemeriksa laporan', online: true },
-      { nama: 'Sopir Tangki', peran: 'Distribusi air', online: false }
-    ];
+    var tim = [];
+    if (user.peran === 'pelapor') {
+      var petugasSaya = petugasWilayah(user.kabupaten);
+      tim.push({ nama: petugasSaya ? petugasSaya.nama
+          : 'Petugas BPBD ' + String(user.kabupaten || '').replace('Kab. ', ''),
+        peran: 'Petugas wilayahmu', online: true });
+      tim.push({ nama: 'Admin Siaga Air', peran: 'Pengelola akun', online: true });
+    } else if (user.peran === 'petugas') {
+      tim.push({ nama: user.nama, peran: 'Wilayah ' + user.kabupaten, online: true });
+      tim.push({ nama: 'Admin Siaga Air', peran: 'Pengelola akun', online: true });
+    } else {
+      tim = db.users.filter(function (u) { return u.peran === 'petugas'; })
+        .slice(0, 3).map(function (u) {
+          return { nama: u.nama, peran: u.kabupaten, online: u.aktif !== false };
+        });
+      if (!tim.length) {
+        tim = [{ nama: 'Petugas BPBD Bali', peran: '9 wilayah', online: true }];
+      }
+    }
     var timHtml = tim.map(function (t) {
       return '<div class="butir-tim">' + avatar(t.nama) +
         '<span class="utama"><span class="nama-tim">' + esc(t.nama) + '</span>' +
@@ -524,13 +698,14 @@
         '<div class="label-grup">Umum</div>' +
         '<nav class="menu" aria-label="Menu umum">' +
           menuUmum.map(butirMenu).join('') + '</nav>' +
-        '<div class="label-grup">Petugas posko</div>' +
+        "<div class=\"label-grup\">" + (user.peran === 'admin' ? 'Petugas wilayah' : 'Tim Siaga Air') + '</div>' +
         '<div class="daftar-tim">' + timHtml + '</div>' +
         '<div class="kaki">' + indikatorModeHtml() +
           '<a class="butir-kaki" href="#/profil">' + ikon('roda') +
             '<span>Pengaturan</span></a>' +
-          '<button type="button" class="butir-kaki" data-aksi="reset-data">' +
-            ikon('daftar') + '<span>Reset data demo</span></button>' +
+          (modeApi ? '' :
+            '<button type="button" class="butir-kaki" data-aksi="reset-data">' +
+            ikon('daftar') + '<span>Reset data lokal</span></button>') +
           '<button type="button" class="butir-kaki" data-aksi="keluar">' +
             ikon('keluar') + '<span>Keluar</span></button>' +
         '</div>' +
@@ -562,15 +737,15 @@
             '<a class="blok-user" href="#/profil">' + avatar(user.nama) +
               '<span class="utama"><span class="nama-user">' + esc(user.nama) + '</span>' +
               '<span class="peran-user">' +
-                (user.peran === 'petugas' ? 'Petugas posko' : 'Warga Desa Ban') +
+                esc(labelPeran(user)) +
               '</span></span>' + ikon('chevron') + '</a>' +
           '</div>' +
           panelNotif +
         '</header>' +
         '<main class="konten">' +
           '<div class="kepala-cetak"><div class="nama-posko">Siaga Air</div>' +
-          '<div class="ket-cetak">Bantuan air bersih &middot; Desa Ban, Kubu, ' +
-          'Karangasem, Bali &middot; dicetak ' + esc(tanggalTopbar()) + '</div></div>' +
+          '<div class="ket-cetak">Bantuan air bersih &middot; Provinsi Bali' +
+          ' &middot; dicetak ' + esc(tanggalTopbar()) + '</div></div>' +
           isiHtml +
         '</main>' +
       '</div>' +
@@ -585,13 +760,13 @@
       '</div>' + (aksiHtml || '') + '</div>';
   }
 
-  /* Pencarian global: warga hanya laporan miliknya, petugas semua. */
+  /* Pencarian global mengikuti batas peran + wilayah. */
   function cariGlobal(user, kata) {
     var k = kata.trim().toLowerCase();
     if (k.length < 2) return [];
-    return db.laporan.filter(function (l) {
-      if (user.peran === 'warga' && l.emailPelapor !== user.email) return false;
-      var teks = (l.id + ' ' + l.pelapor + ' ' + l.wilayah + ' ' + l.dusun +
+    return laporanTerlihat(user).filter(function (l) {
+      var teks = (l.id + ' ' + l.pelapor + ' ' + l.kabupaten + ' ' + l.desa +
+        ' ' + l.wilayah + ' ' + l.dusun +
         ' ' + l.status).toLowerCase();
       return teks.indexOf(k) !== -1;
     }).sort(function (a, b) {
@@ -671,13 +846,14 @@
   }
 
   // Bar berpasangan: hitam solid (masuk) + teal berarsir (selesai).
-  function grafikBatangBerpasangan() {
+  function grafikBatangBerpasangan(dbSumber) {
+    dbSumber = dbSumber || db;
     var acuan = tanggalAcuanSkor();
-    var masuk = window.SIAGA.trenLaporan(db, acuan, 7);
+    var masuk = window.SIAGA.trenLaporan(dbSumber, acuan, 7);
     var data = masuk.map(function (d) {
       return {
         tanggal: d.tanggal, masuk: d.jumlah,
-        selesai: db.distribusi.filter(function (x) {
+        selesai: dbSumber.distribusi.filter(function (x) {
           return x.tanggal === d.tanggal && (!x.status || x.status === 'Selesai');
         }).length
       };
@@ -719,12 +895,13 @@
   }
 
   // Line tipis aksen + fade di bawahnya: volume air disalurkan per hari.
-  function grafikGarisAir() {
+  function grafikGarisAir(dbSumber) {
+    dbSumber = dbSumber || db;
     var acuan = tanggalAcuanSkor();
-    var hari = window.SIAGA.trenLaporan(db, acuan, 7).map(function (d) {
+    var hari = window.SIAGA.trenLaporan(dbSumber, acuan, 7).map(function (d) {
       return {
         tanggal: d.tanggal,
-        volume: db.distribusi.filter(function (x) {
+        volume: dbSumber.distribusi.filter(function (x) {
           return x.tanggal === d.tanggal && (!x.status || x.status === 'Selesai');
         }).reduce(function (t, x) { return t + (Number(x.volumeLiter) || 0); }, 0)
       };
@@ -798,7 +975,7 @@
         return '<a class="kartu-board" href="' + href + '">' +
           '<span class="board-atas"><span class="board-id">' + esc(l.id) + '</span>' +
           badgeStatus(l.status) + '</span>' +
-          '<span class="board-judul">' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</span>' +
+          '<span class="board-judul">' + esc(l.dusun) + ', ' + esc(l.desa || l.wilayah) + '</span>' +
           '<span class="board-deskripsi">' + esc(l.deskripsi) + '</span>' +
           '<span class="board-chip">' + ikon('kalender') + fmtTanggalSingkat(l.tanggal) +
           '</span>' +
@@ -806,7 +983,7 @@
             l.keluarga + ' keluarga</span>' +
           '<span class="board-meta">' + ikon('tetes') +
             fmtAngka(l.kebutuhanLiter) + ' L</span>' +
-          tumpukanAvatar([l.pelapor, 'Petugas Desa Ban']) + '</span></a>';
+          tumpukanAvatar([l.pelapor, (petugasWilayah(l.kabupaten) || {}).nama || 'Petugas BPBD']) + '</span></a>';
       }).join('');
       return '<section class="kolom-board"><header class="kepala-kolom">' +
         '<span class="nama-kolom">' + esc(st) + '</span>' +
@@ -840,11 +1017,12 @@
 
     return '<section class="auth-hero">' +
       '<div class="hero-atas">' + logo(true) +
-        '<span class="chip-hero">Desa Ban &middot; Karangasem</span></div>' +
+        "<span class=\"chip-hero\">9 kabupaten/kota &middot; Provinsi Bali</span></div>" +
       '<div class="hero-tengah">' +
         '<h1>Bantuan air bersih, tercatat rapi dari laporan sampai tangki tiba.</h1>' +
-        '<p>Warga melaporkan kebutuhan dusunnya, petugas memverifikasi dengan ' +
-        'skor prioritas, lalu setiap liter penyaluran tercatat dan bisa dilacak.</p>' +
+        '<p>Pelapor desa melaporkan kebutuhan wilayahnya, petugas BPBD ' +
+        'kabupaten/kota memverifikasi dengan skor prioritas, lalu setiap ' +
+        'liter penyaluran tercatat dan bisa dilacak.</p>' +
       '</div>' +
       '<div class="hero-kartu">' +
         '<div class="hero-kartu-atas"><span>Air sudah disalurkan</span>' +
@@ -859,20 +1037,9 @@
           '</div></div>' +
       '</div>' +
       '<div class="hero-kaki"><span>' + fmtAngka(s.total) + ' laporan tercatat</span>' +
-        '<span>Posko buka 07.00&ndash;17.00 WITA</span></div>' +
+        "<span>Layanan 07.00&ndash;17.00 WITA</span></div>" +
       indikatorModeHtml() +
     '</section>';
-  }
-
-  function hintDemo() {
-    return '<div class="demo-hint"><div class="judul-demo">Akun demo</div>' +
-      'Warga: <code>warga@siagaair.id</code> / <code>warga123</code><br>' +
-      'Petugas: <code>petugas@siagaair.id</code> / <code>petugas123</code>' +
-      '<div class="demo-tombol">' +
-        '<button type="button" class="btn btn-garis btn-kecil" data-aksi="isi-demo" data-peran="warga">Isi akun warga</button>' +
-        '<button type="button" class="btn btn-garis btn-kecil" data-aksi="isi-demo" data-peran="petugas">Isi akun petugas</button>' +
-        '<button type="button" class="btn btn-garis btn-kecil" data-aksi="reset-data">Reset data demo</button>' +
-      '</div></div>';
   }
 
   function fieldKataSandi(id, label, placeholder, autocomplete) {
@@ -890,43 +1057,37 @@
     app.innerHTML = '<div class="auth">' + heroAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
         '<div class="formulir-cap"><h2>Selamat datang kembali</h2></div>' +
-        '<p class="sub">Masuk untuk melapor dan memantau penanganan kebutuhan air di dusunmu.</p>' +
+        "<p class=\"sub\">Masuk dengan akun pelapor desa, petugas wilayah, atau admin yang dibuatkan untukmu.</p>" +
         '<div class="galat" id="galat"></div>' +
         '<form id="form-masuk" novalidate>' +
           '<div class="field"><label for="email">Email</label>' +
             '<input id="email" name="email" type="email" autocomplete="email" placeholder="nama@contoh.com" required></div>' +
           fieldKataSandi('password', 'Kata sandi', 'Masukkan kata sandi', 'current-password') +
           '<div class="tautan-baris">' +
-            '<a href="#" data-aksi="isi-demo" data-peran="petugas">Masuk sebagai petugas</a>' +
+            '<span>Akun dibuat oleh admin</span>' +
             '<a href="#" data-aksi="lupa-sandi">Lupa kata sandi?</a>' +
           '</div>' +
           '<button type="submit" class="btn btn-primer btn-utama">Masuk ' +
             ikon('panah') + '</button>' +
         '</form>' +
-        '<p class="alih">Belum punya akun warga? <a href="#/daftar">Daftar di sini</a></p>' +
-        hintDemo() +
+        '<p class="alih">Belum punya akun? <a href="#/daftar">Lihat cara mendapatkan akun</a></p>' +
       '</div></section></div>';
   }
 
   function tampilanDaftar() {
     app.innerHTML = '<div class="auth">' + heroAuth() +
       '<section class="auth-panel"><div class="auth-form">' +
-        '<div class="formulir-cap"><h2>Buat akun warga</h2></div>' +
-        '<p class="sub">Buat akun supaya laporanmu tercatat atas namamu dan kabar penanganannya sampai ke kamu.</p>' +
-        '<div class="galat" id="galat"></div>' +
-        '<form id="form-daftar" novalidate>' +
-          '<div class="field"><label for="nama">Nama lengkap</label>' +
-            '<input id="nama" name="nama" type="text" autocomplete="name" placeholder="Nama sesuai identitas" required></div>' +
-          '<div class="field"><label for="email">Email</label>' +
-            '<input id="email" name="email" type="email" autocomplete="email" placeholder="nama@contoh.com" required></div>' +
-          '<div class="field"><label for="telepon">Nomor telepon</label>' +
-            '<input id="telepon" name="telepon" type="tel" autocomplete="tel" placeholder="Contoh: 08xxxxxxxxxx" required></div>' +
-          fieldKataSandi('password', 'Kata sandi', 'Buat kata sandi', 'new-password') +
-          fieldKataSandi('konfirmasi', 'Konfirmasi kata sandi', 'Ulangi kata sandi', 'new-password') +
-          '<button type="submit" class="btn btn-primer btn-utama">Buat akun ' +
-            ikon('panah') + '</button>' +
-        '</form>' +
-        '<p class="alih">Sudah punya akun? <a href="#/masuk">Masuk</a></p>' +
+        '<div class="formulir-cap"><h2>Akun dibuat oleh admin</h2></div>' +
+        '<p class="sub">Pendaftaran publik ditutup supaya setiap laporan ' +
+        'jelas desa dan kabupaten/kotanya. Akun pelapor desa, petugas ' +
+        'wilayah, dan admin dibuatkan oleh admin Siaga Air.</p>' +
+        '<div class="catatan"><b>Butuh akun pelapor?</b><br>' +
+        'Hubungi admin Siaga Air atau petugas BPBD kabupaten/kotamu, ' +
+        'sebutkan nama desa/kelurahan dan nomor telepon aktif. ' +
+        'Setelah akun dibuat, kamu menerima email dan kata sandi awal ' +
+        'untuk masuk, lalu wajib mengganti kata sandi di menu Profil.</div>' +
+        '<a class="btn btn-primer btn-utama" href="#/masuk">Kembali ke halaman masuk ' +
+          ikon('panah') + '</a>' +
       '</div></section></div>';
   }
 
@@ -945,7 +1106,7 @@
     }
     var baris = daftar.map(function (l) {
       var aksi = '<a href="#/detail/' + esc(l.id) + '">Rincian</a>';
-      if (user && user.peran === 'warga' && l.emailPelapor === user.email &&
+      if (user && user.peran === 'pelapor' && l.emailPelapor === user.email &&
           l.status === 'Menunggu') {
         aksi += '<a href="#/edit-laporan/' + esc(l.id) + '">Ubah</a>' +
           '<button type="button" class="bahaya" data-aksi="batalkan-laporan" data-id="' +
@@ -953,7 +1114,7 @@
       }
       return '<tr>' +
         '<td class="id-laporan">' + esc(l.id) + '</td>' +
-        (tampilWilayah ? '<td>' + esc(l.dusun) + '<br><small>' + esc(l.wilayah) + '</small></td>' : '') +
+        (tampilWilayah ? '<td>' + esc(l.dusun) + '<br><small>' + esc(l.desa || l.wilayah) + ' &middot; ' + esc(l.kabupaten || '') + '</small></td>' : '') +
         '<td>' + fmtTanggalSingkat(l.tanggal) + '</td>' +
         '<td><b>' + fmtAngka(l.kebutuhanLiter) + ' L</b><br><small>' +
           l.keluarga + ' keluarga</small></td>' +
@@ -994,7 +1155,7 @@
       if (saringLaporanSaya.status !== 'semua' &&
           l.status !== saringLaporanSaya.status) return false;
       if (saringLaporanSaya.kata) {
-        var teks = (l.id + ' ' + l.dusun + ' ' + l.wilayah + ' ' + l.deskripsi)
+        var teks = (l.id + ' ' + l.dusun + ' ' + l.desa + ' ' + l.kabupaten + ' ' + l.deskripsi)
           .toLowerCase();
         if (teks.indexOf(saringLaporanSaya.kata.toLowerCase()) === -1) return false;
       }
@@ -1066,8 +1227,8 @@
       ? boardLaporan(tampil, user)
       : tabelLaporan(tampil, true, user);
 
-    var isi = kepalaHalaman('Ruang warga', 'Laporan saya',
-        'Semua laporan yang pernah kamu kirim, beserta kabar penanganannya.',
+    var isi = kepalaHalaman('Ruang pelapor', 'Laporan saya',
+        ('Laporan ' + (user.desa || 'desamu') + ', ' + (user.kabupaten || 'Bali') + ', beserta kabar penanganannya.'),
         '<a class="btn btn-primer" href="#/buat-laporan">' + ikon('plus') +
           'Buat laporan</a>') +
       '<div class="baris-kpi' + (sorotan ? ' dengan-hero' : '') + '">' + sorotan +
@@ -1106,8 +1267,8 @@
   function formLaporan(user, laporanEdit) {
     var edit = !!laporanEdit;
     var nilai = laporanEdit || {
-      pelapor: user.nama, alamatWilayah: '', dusun: 'Dusun Panek',
-      wilayah: 'Desa Ban', anggotaKeluarga: 4, keluarga: 1,
+      pelapor: user.nama, dusun: '', kabupaten: user.kabupaten,
+      desa: user.desa, wilayah: user.desa, anggotaKeluarga: 4, keluarga: 1,
       kondisi: '', kebutuhanLiter: '', deskripsi: '', foto: null
     };
     fotoSementara = nilai.foto || null;
@@ -1118,7 +1279,7 @@
     var estimasiAwal = window.SIAGA.estimasiKebutuhan(
       nilai.anggotaKeluarga, nilai.keluarga, literAwal);
 
-    var isi = kepalaHalaman('Ruang warga',
+    var isi = kepalaHalaman('Ruang pelapor',
         edit ? 'Ubah laporan ' + laporanEdit.id : 'Buat laporan',
         edit
           ? 'Laporan ini masih menunggu pemeriksaan, jadi datanya masih boleh diperbaiki.'
@@ -1132,10 +1293,18 @@
           '<div class="field"><label for="nama-pelapor">Nama pelapor *</label>' +
             '<input id="nama-pelapor" type="text" autocomplete="name" ' +
               'placeholder="Masukkan nama lengkap" value="' + esc(nilai.pelapor) + '" required></div>' +
-          '<div class="field"><label for="alamat-wilayah">Alamat wilayah *</label>' +
-            '<input id="alamat-wilayah" type="text" placeholder="Contoh: Dusun Panek, Desa Ban" ' +
-              'value="' + esc(nilai.alamatWilayah || '') + '" required>' +
-            '<div class="bantuan">Tulis dusun dan desanya, misalnya Dusun Panek, Desa Ban.</div></div>' +
+          '<div class="field"><label for="kabupaten-laporan">Kabupaten/kota</label>' +
+            '<input id="kabupaten-laporan" type="text" value="' +
+              esc(user.kabupaten || '') + '" readonly>' +
+            '<div class="bantuan">Terkunci dari akun pelapor desamu.</div></div>' +
+          '<div class="field"><label for="desa-laporan">Desa/kelurahan</label>' +
+            '<input id="desa-laporan" type="text" value="' +
+              esc(user.desa || '') + '" readonly>' +
+            '<div class="bantuan">Tidak bisa mengaku desa lain; ubah lewat admin.</div></div>' +
+          '<div class="field"><label for="dusun-laporan">Dusun/banjar *</label>' +
+            '<input id="dusun-laporan" type="text" placeholder="Contoh: Dusun Panek" ' +
+              'value="' + esc(nilai.dusun || '') + '" required>' +
+            '<div class="bantuan">Titik dusun/banjar yang membutuhkan air.</div></div>' +
           '<div class="field"><label for="anggota-keluarga">Anggota per keluarga *</label>' +
             '<input id="anggota-keluarga" type="number" min="1" max="99" ' +
               'placeholder="Contoh: 4 orang" value="' + nilai.anggotaKeluarga + '" required></div>' +
@@ -1279,9 +1448,14 @@
   function tampilanDetail(user, id) {
     var l = cariLaporan(id);
     if (!l) { tampilanTidakDitemukan(user); return; }
-    if (user.peran === 'warga' && l.emailPelapor !== user.email) {
+    if (user.peran === 'pelapor' && l.emailPelapor !== user.email) {
       toast('Laporan itu bukan milik akunmu.');
       location.hash = '#/laporan-saya';
+      return;
+    }
+    if (user.peran === 'petugas' && l.kabupaten !== user.kabupaten) {
+      toast('Laporan itu di luar wilayah tugasmu.');
+      location.hash = '#/dasbor';
       return;
     }
 
@@ -1329,16 +1503,16 @@
         (l.status === 'Disetujui' || l.status === 'Ditangani')) {
       aksi = '<div class="aksi-dua tanpa-cetak"><a class="btn btn-primer" href="#/distribusi/' +
         esc(l.id) + '">' + ikon('tangki') + 'Catat penyaluran</a></div>';
-    } else if (user.peran === 'warga' && l.status === 'Menunggu') {
+    } else if (user.peran === 'pelapor' && l.status === 'Menunggu') {
       aksi = '<div class="aksi-dua tanpa-cetak">' +
         '<a class="btn btn-garis" href="#/edit-laporan/' + esc(l.id) + '">Ubah laporan</a>' +
         '<button type="button" class="btn btn-merah-garis" data-aksi="batalkan-laporan" ' +
           'data-id="' + esc(l.id) + '">Batalkan laporan</button></div>';
     }
 
-    var kembali = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+    var kembali = user.peran === 'pelapor' ? '#/laporan-saya' : '#/dasbor';
     var isi = kepalaHalaman(
-        (user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang warga'),
+        (user.peran === 'admin' ? 'Ruang admin' : user.peran === 'petugas' ? 'Ruang petugas' : 'Ruang pelapor'),
         'Detail laporan',
         l.id + ' · diajukan ' + fmtTanggal(l.tanggal) + ' oleh ' + l.pelapor,
         '<span class="tanpa-cetak"><button type="button" class="btn btn-garis" ' +
@@ -1350,12 +1524,13 @@
           '<div class="judul-badge"><h2 class="kartu-judul">Kebutuhan air bersih</h2>' +
             badgeStatus(l.status) + '</div>' +
           '<dl class="rincian">' +
-            '<div><dt>Dusun / wilayah</dt><dd>' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</dd></div>' +
+            "<div><dt>Dusun / desa</dt><dd>" + esc(l.dusun) + ', ' + esc(l.desa || l.wilayah) + '</dd></div>' +
+            '<div><dt>Kabupaten/kota</dt><dd>' + esc(l.kabupaten || '-') + '</dd></div>' +
             '<div><dt>Keluarga terdampak</dt><dd>' + l.keluarga + ' keluarga</dd></div>' +
             '<div><dt>Perkiraan kebutuhan</dt><dd>' + fmtAngka(l.kebutuhanLiter) + ' liter</dd></div>' +
             '<div><dt>Ketersediaan air</dt><dd>' + esc(l.kondisi) + '</dd></div>' +
             '<div><dt>Alamat wilayah</dt><dd>' +
-              esc(l.alamatWilayah || (l.dusun + ', ' + l.wilayah)) + '</dd></div>' +
+              esc(l.alamatWilayah || (l.dusun + ', ' + (l.desa || l.wilayah))) + '</dd></div>' +
             '<div><dt>Anggota per keluarga</dt><dd>' +
               (l.anggotaKeluarga ? l.anggotaKeluarga + ' orang' : '-') + '</dd></div>' +
             '<div><dt>Pelapor</dt><dd>' + esc(l.pelapor) + '</dd></div>' +
@@ -1386,7 +1561,7 @@
       '</div>';
 
     app.innerHTML = kerangka(user,
-      user.peran === 'petugas' ? 'dasbor' : 'laporan-saya', isi);
+      user.peran === 'pelapor' ? 'laporan-saya' : 'dasbor', isi);
   }
 
   /* ---------------- Profil & pengaturan ---------------- */
@@ -1398,7 +1573,8 @@
       '<div class="duo-sama">' +
         '<section class="kartu"><h2 class="kartu-judul">Data diri</h2>' +
           '<p class="kartu-sub">Email masuk: <span class="mono">' + esc(user.email) +
-            '</span> &middot; peran: ' + esc(user.peran) + '</p>' +
+            '</span> &middot; ' + esc(labelPeran(user)) +
+            (user.kabupaten ? ' &middot; ' + esc(user.kabupaten) : '') + '</p>' +
           '<div class="galat" id="galat-profil"></div>' +
           '<form id="form-profil" novalidate>' +
             '<div class="field"><label for="profil-nama">Nama lengkap</label>' +
@@ -1414,7 +1590,7 @@
           '<div class="galat" id="galat-sandi"></div>' +
           '<form id="form-sandi" novalidate>' +
             fieldKataSandi('sandi-lama', 'Kata sandi sekarang', 'Kata sandi saat ini', 'current-password') +
-            fieldKataSandi('sandi-baru', 'Kata sandi baru', 'Minimal 6 karakter', 'new-password') +
+            fieldKataSandi('sandi-baru', 'Kata sandi baru', 'Minimal 8 karakter', 'new-password') +
             fieldKataSandi('sandi-ulang', 'Ulangi kata sandi baru', 'Ulangi kata sandi baru', 'new-password') +
             '<button type="submit" class="btn btn-tinta btn-lebar-mobile">Ganti kata sandi</button>' +
           '</form>' +
@@ -1429,17 +1605,17 @@
               '<button type="button" data-aksi="atur-tema" data-tema="gelap"' +
                 (gelap ? ' class="aktif"' : '') + '>Gelap</button>' +
             '</div></div>' +
-          '<div class="catatan"><b>' + (modeApi ? 'Data MySQL' : 'Data demo') +
+          '<div class="catatan"><b>' + (modeApi ? 'Data MySQL' : 'Data lokal') +
             '</b><br>' + (modeApi
-              ? 'Terhubung ke MySQL (Laragon), database siaga_air. Perubahan di ' +
-                'halaman ini langsung mengubah tabel di phpMyAdmin. Untuk ' +
-                'mengembalikan data contoh awal, impor ulang database/schema.sql.'
-              : 'Semua data tersimpan di browser ini (localStorage). Mereset ' +
-                'akan mengembalikan data ke contoh awal: 26 laporan, 6.500 ' +
-                'liter tersalurkan, stok tangki seperti semula.') + '</div>' +
+              ? 'Terhubung ke MySQL di server. Perubahan di halaman ini ' +
+                'langsung mengubah tabel database.'
+              : 'Mode lokal: data tersimpan di browser ini (localStorage) ' +
+                'dengan seed Bali yang sama. Mereset mengembalikan data ' +
+                'ke contoh awal: 26 laporan, 6.500 liter tersalurkan.') + '</div>' +
           '<div class="aksi-dua">' +
-            '<button type="button" class="btn btn-merah-garis" data-aksi="reset-data">' +
-              'Reset data demo</button>' +
+            (modeApi ? '' :
+              '<button type="button" class="btn btn-merah-garis" data-aksi="reset-data">' +
+              'Reset data lokal</button>') +
             '<button type="button" class="btn btn-garis" data-aksi="keluar">' +
               ikon('keluar') + 'Keluar</button>' +
           '</div>' +
@@ -1453,7 +1629,7 @@
   function tampilanBantuan(user) {
     var faq = [
       ['Siapa yang boleh melapor?',
-        'Semua warga Desa Ban dan desa sekitar yang sumber airnya menipis. Satu laporan cukup untuk satu titik dusun; sebutkan jumlah keluarga yang terdampak supaya tangki yang datang sesuai kebutuhan.'],
+        'Pelapor desa/kelurahan di 9 kabupaten/kota Bali yang akunnya dibuatkan admin. Satu laporan cukup untuk satu titik dusun/banjar; kabupaten dan desa terkunci dari akunmu.'],
       ['Bagaimana urutan tangki ditentukan?',
         'Petugas memeriksa laporan lalu memberi skor prioritas dari ketersediaan air, jumlah keluarga terdampak, dan lama menunggu. Dusun yang airnya habis sama sekali dan keluarganya banyak akan didahulukan, tetapi keputusan akhir tetap di tangan petugas yang tahu kondisi lapangan.'],
       ['Laporan saya sudah disetujui, lalu apa?',
@@ -1466,11 +1642,11 @@
         'Tidak wajib, tetapi sangat membantu. Foto bak penampungan yang kosong atau sumur yang kering membuat petugas lebih cepat yakin tanpa harus survei dua kali.']
     ];
     var isi = kepalaHalaman('Bantuan', 'Tanya jawab',
-        'Hal-hal yang paling sering ditanyakan warga di balai desa.') +
+        'Hal-hal yang paling sering ditanyakan pelapor dan petugas wilayah.') +
       '<section class="kartu"><h2 class="kartu-judul">Alur penanganan</h2>' +
         '<p class="kartu-sub">Dari laporan masuk sampai air turun dari tangki.</p>' +
         '<div class="alur-langkah">' +
-          '<div class="langkah"><div class="no-langkah">1</div><b>Warga melapor</b>' +
+          "<div class=\"langkah\"><div class=\"no-langkah\">1</div><b>Pelapor desa melapor</b>" +
             '<p>Isi form kebutuhan, lampirkan foto kalau ada. Laporan langsung tercatat.</p></div>' +
           '<div class="langkah"><div class="no-langkah">2</div><b>Petugas memeriksa</b>' +
             '<p>Data dicek dan diberi skor prioritas. Laporan bisa disetujui atau ditolak dengan alasan.</p></div>' +
@@ -1480,7 +1656,7 @@
             '<p>Tangki datang ke titik kumpul dusun dan realisasinya dicatat di rekap.</p></div>' +
         '</div></section>' +
       '<div class="duo jarak-atas">' +
-        '<section class="kartu faq"><h2 class="kartu-judul">Pertanyaan warga</h2>' +
+        "<section class=\"kartu faq\"><h2 class=\"kartu-judul\">Pertanyaan umum</h2>" +
           faq.map(function (f, i) {
             return '<details' + (i === 0 ? ' open' : '') + '><summary>' +
               '<span class="no-faq">0' + (i + 1) + '</span>' + esc(f[0]) + '</summary>' +
@@ -1489,11 +1665,11 @@
         '</section>' +
         '<aside class="kartu"><h2 class="kartu-judul">Kontak posko</h2>' +
           '<dl class="rincian" style="grid-template-columns:1fr">' +
-            '<div><dt>Alamat</dt><dd>Balai Desa Ban, Kubu, Karangasem, Bali</dd></div>' +
+            "<div><dt>Lingkup</dt><dd>9 kabupaten/kota di Provinsi Bali</dd></div>" +
             '<div><dt>Jam layanan</dt><dd>Setiap hari 07.00&ndash;17.00 WITA</dd></div>' +
             '<div><dt>Telepon / WhatsApp</dt><dd><a href="tel:+6281234567890">' +
               '0812-3456-7890</a> (contoh)</dd></div>' +
-            '<div><dt>Petugas jaga</dt><dd>Petugas Desa Ban</dd></div>' +
+            "<div><dt>Petugas wilayah</dt><dd>" + esc(user.peran === 'petugas' ? user.nama : ((petugasWilayah(user.kabupaten) || {}).nama || 'Petugas BPBD kabupaten/kota')) + '</dd></div>' +
           '</dl>' +
           '<div class="catatan"><b>Keadaan darurat</b><br>Kalau ada warga sakit atau ' +
             'sama sekali tidak ada air minum, jangan menunggu antrean web. ' +
@@ -1510,8 +1686,8 @@
     Selesai: '#050505', Ditolak: '#c0532b', Dibatalkan: '#c9c6bd'
   };
 
-  function grafikDonat() {
-    var s = window.SIAGA.hitungStatistik(db);
+  function grafikDonat(dbSumber) {
+    var s = window.SIAGA.hitungStatistik(dbSumber || db);
     var bagian = [
       ['Menunggu', s.menunggu], ['Disetujui', s.disetujui],
       ['Ditangani', s.ditangani], ['Selesai', s.selesai],
@@ -1548,7 +1724,7 @@
     daftarDistribusi.forEach(function (d) {
       var l = cariLaporan(d.laporanId);
       if (!l) return;
-      perDusun[l.dusun] = (perDusun[l.dusun] || 0) + (Number(d.volumeLiter) || 0);
+      perDusun[l.desa || l.dusun] = (perDusun[l.desa || l.dusun] || 0) + (Number(d.volumeLiter) || 0);
     });
     var butir = Object.keys(perDusun).map(function (dusun) {
       return { dusun: dusun, volume: perDusun[dusun] };
@@ -1562,7 +1738,7 @@
     var batang = butir.map(function (b, i) {
       var y = 10 + i * tinggiBaris;
       var w = Math.max(6, (b.volume / maks) * 300);
-      return '<text x="0" y="' + (y + 15) + '">' + esc(b.dusun.replace('Dusun ', '')) + '</text>' +
+      return '<text x="0" y="' + (y + 15) + '">' + esc(b.dusun.replace('Desa ', '').replace('Kelurahan ', '')) + '</text>' +
         '<rect class="batang" x="118" y="' + y + '" width="' + w.toFixed(1) +
         '" height="20"><title>' + esc(b.dusun) + ': ' + fmtAngka(b.volume) +
         ' liter</title></rect>' +
@@ -1574,63 +1750,42 @@
       batang + '</svg>';
   }
 
-  /* Peta skematik dusun Desa Ban (bukan peta geografis persis). */
-  var POSISI_DUSUN = [
-    { nama: 'Dusun Ban', x: 285, y: 205 },
-    { nama: 'Dusun Pengalusan', x: 150, y: 120 },
-    { nama: 'Dusun Temakung', x: 420, y: 110 },
-    { nama: 'Dusun Manikaji', x: 470, y: 235 },
-    { nama: 'Dusun Panek', x: 205, y: 285 },
-    { nama: 'Dusun Cegi', x: 355, y: 320 },
-    { nama: 'Dusun Belong', x: 95, y: 225 }
-  ];
-
-  function petaDusun() {
-    var garisLatar = '';
-    for (var i = 0; i < 6; i++) {
-      var y = 40 + i * 58;
-      garisLatar += '<path class="garis-peta" d="M-10 ' + y +
-        ' C 140 ' + (y - 34) + ', 300 ' + (y + 30) + ', 570 ' + (y - 22) + '"/>';
-    }
-    var titik = POSISI_DUSUN.map(function (p) {
-      var jumlah = db.laporan.filter(function (l) {
-        return l.wilayah === 'Desa Ban' && l.dusun === p.nama &&
-          l.status !== 'Dibatalkan';
-      }).length;
-      var aktif = dusunDasbor === p.nama;
-      return '<g class="titik-dusun' + (aktif ? ' aktif' : '') +
-        '" data-aksi="saring-dusun" data-dusun="' + esc(p.nama) +
-        '" tabindex="0" role="button" aria-label="Saring laporan ' + esc(p.nama) + '">' +
-        '<circle class="lingkaran" cx="' + p.x + '" cy="' + p.y + '" r="21"/>' +
-        '<text class="jumlah" x="' + p.x + '" y="' + (p.y + 5) + '">' + jumlah + '</text>' +
-        '<text class="nama-dusun" x="' + p.x + '" y="' + (p.y + 40) +
-        '" text-anchor="middle">' + esc(p.nama.replace('Dusun ', '')) + '</text></g>';
-    }).join('');
-    return '<svg class="peta-dusun" viewBox="0 0 560 380" role="img" ' +
-      'aria-label="Peta skematik dusun-dusun Desa Ban, angka menunjukkan jumlah laporan">' +
-      garisLatar +
-      '<path class="sungai" d="M40 -5 C 120 90, 90 210, 180 300 S 300 370, 330 390"/>' +
-      '<path class="jalan" d="M-5 250 C 150 220, 320 250, 565 190"/>' +
-      '<text class="label-peta" x="18" y="30">Gunung Agung</text>' +
-      '<text class="label-peta" x="428" y="368">Ke arah Kubu</text>' +
-      '<text class="label-peta" x="238" y="188">Balai desa</text>' +
-      titik + '</svg>' +
-      '<p class="bantuan teks-abu">' +
-      'Skema dusun Desa Ban. Angka di lingkaran adalah jumlah laporan; ' +
-      'klik dusun untuk menyaring daftar di bawah.' +
-      (dusunDasbor
-        ? ' <button type="button" class="btn btn-garis btn-kecil" ' +
-          'data-aksi="saring-dusun" data-dusun="">Tampilkan semua dusun</button>'
-        : '') + '</p>';
+  /* Ringkasan laporan per kabupaten/kota (klik untuk menyaring). */
+  function ringkasanKabupaten(user) {
+    var terlihat = laporanTerlihat(user);
+    var maks = 1;
+    var baris = window.SIAGA.KABUPATEN.map(function (kab) {
+      var daftar = terlihat.filter(function (l) {
+        return l.kabupaten === kab && l.status !== 'Dibatalkan';
+      });
+      maks = Math.max(maks, daftar.length);
+      return { kabupaten: kab, total: daftar.length,
+        menunggu: daftar.filter(function (l) {
+          return l.status === 'Menunggu';
+        }).length };
+    });
+    return '<div class="daftar-wilayah">' + baris.map(function (b) {
+      var lebar = Math.round(b.total / maks * 100);
+      return '<button type="button" class="baris-wilayah' +
+        (kabupatenDasbor === b.kabupaten ? ' aktif' : '') +
+        '" data-aksi="saring-kabupaten" data-kabupaten="' + esc(b.kabupaten) + '">' +
+        '<span class="nama-wilayah">' + esc(b.kabupaten) + '</span>' +
+        '<span class="meteran-wilayah"><span style="width:' + lebar + '%"></span></span>' +
+        '<span class="hitung-wilayah">' + b.total + ' laporan' +
+          (b.menunggu ? ' &middot; ' + b.menunggu + ' menunggu' : '') +
+        '</span></button>';
+    }).join('') + '</div>';
   }
 
   /* ---------------- Dasbor petugas ---------------- */
 
   function tampilanDasbor(user) {
-    var s = window.SIAGA.hitungStatistik(db);
+    if (user.peran === 'admin') { tampilanDasborAdmin(user); return; }
+    var dbW = dbTerlihat(user);
+    var s = window.SIAGA.hitungStatistik(dbW);
     var acuan = tanggalAcuanSkor();
-    var tren7 = window.SIAGA.trenLaporan(db, acuan, 7);
-    var tren14 = window.SIAGA.trenLaporan(db, acuan, 14);
+    var tren7 = window.SIAGA.trenLaporan(dbW, acuan, 7);
+    var tren14 = window.SIAGA.trenLaporan(dbW, acuan, 14);
     var masuk7 = tren7.reduce(function (t, d) { return t + d.jumlah; }, 0);
     var masuk7Sebelum = tren14.slice(0, 7).reduce(function (t, d) {
       return t + d.jumlah;
@@ -1641,7 +1796,7 @@
     var persenStok = db.stok.kapasitas
       ? (db.stok.sisa / db.stok.kapasitas) * 100 : 0;
 
-    var antreanPrioritas = db.laporan
+    var antreanPrioritas = dbW.laporan
       .filter(function (l) { return l.status === 'Menunggu'; })
       .sort(function (a, b) {
         var beda = skor(b).total - skor(a).total;
@@ -1654,7 +1809,7 @@
           return '<a class="butir-antrean" href="#/verifikasi/' + esc(l.id) + '">' +
             '<span class="kotak-ikon">' + ikon('periksa') + '</span>' +
             '<span class="utama"><span class="baris1">' + esc(l.id) + ' &middot; ' +
-              esc(l.dusun) + ', ' + esc(l.wilayah) + '</span>' +
+              esc(l.dusun) + ', ' + esc(l.desa || l.wilayah) + '</span>' +
             '<span class="baris2">' + l.keluarga + ' keluarga &middot; ' +
               fmtAngka(l.kebutuhanLiter) + ' liter &middot; air ' +
               esc(l.kondisi.toLowerCase()) + '</span></span>' +
@@ -1663,7 +1818,7 @@
         }).join('')
       : kosongHtml('Antrean bersih', 'Tidak ada laporan yang menunggu pemeriksaan.');
 
-    var terjadwal = db.distribusi
+    var terjadwal = dbW.distribusi
       .filter(function (d) { return d.status === 'Terjadwal'; })
       .sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; });
     var listJadwal = terjadwal.length
@@ -1680,9 +1835,8 @@
         }).join('')
       : kosongHtml('Belum ada jadwal', 'Belum ada tangki yang dijadwalkan berangkat.');
 
-    var daftarDusun = urutTerbaru(db.laporan.filter(function (l) {
-      return l.wilayah === 'Desa Ban' &&
-        (!dusunDasbor || l.dusun === dusunDasbor);
+    var daftarTerbaru = urutTerbaru(dbW.laporan.filter(function (l) {
+      return !kabupatenDasbor || l.kabupaten === kabupatenDasbor;
     })).slice(0, 6);
 
     var hero = '<section class="hero-card">' +
@@ -1697,9 +1851,9 @@
         '<a href="#/rekapitulasi">Lihat rekap ' + ikon('panah') + '</a></span>' +
       '</section>';
 
-    var isi = kepalaHalaman('Ruang petugas', 'Dasbor',
-        'Ringkasan bantuan air Desa Ban, Karangasem sampai ' +
-        fmtTanggal(acuan) + '.',
+    var isi = kepalaHalaman('Ruang petugas', 'Dasbor ' + (user.kabupaten || ''),
+        'Ringkasan bantuan air wilayah tugasmu sampai ' +
+        fmtTanggal(acuan) + '. Laporan wilayah lain tidak tampil di sini.',
         '<a class="btn btn-garis" href="#/rekapitulasi">' + ikon('unduh') +
           'Rekap</a>' +
         '<a class="btn btn-primer" href="#/verifikasi">' + ikon('plus') +
@@ -1717,7 +1871,7 @@
           '<h2 class="kartu-judul">Laporan masuk vs penyaluran</h2>' +
           '<p class="kartu-sub">Per hari, 7 hari terakhir.</p></div>' +
           '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
-          grafikBatangBerpasangan() + '</section>' +
+          grafikBatangBerpasangan(dbW) + '</section>' +
         '<section class="kartu"><div class="kepala-kartu"><div>' +
           '<h2 class="kartu-judul">Penyelesaian laporan</h2>' +
           '<p class="kartu-sub">' + s.selesai + ' dari ' + s.total +
@@ -1731,21 +1885,22 @@
           '<h2 class="kartu-judul">Volume air disalurkan</h2>' +
           '<p class="kartu-sub">Liter per hari, 7 hari terakhir.</p></div>' +
           '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
-          grafikGarisAir() + '</section>' +
+          grafikGarisAir(dbW) + '</section>' +
       '</div>' +
       '<div class="duo jarak-atas">' +
-        '<section class="kartu"><h2 class="kartu-judul">Peta dusun Desa Ban</h2>' +
-          '<p class="kartu-sub">Klik dusun untuk melihat laporannya saja.</p>' +
-          petaDusun() +
+        '<section class="kartu"><h2 class="kartu-judul">Laporan per kabupaten/kota</h2>' +
+          '<p class="kartu-sub">Klik wilayah untuk menyaring daftar di bawah.</p>' +
+          ringkasanKabupaten(user) +
           '<h2 class="kartu-judul jarak-atas">' +
-            (dusunDasbor ? 'Laporan ' + esc(dusunDasbor) : 'Laporan terbaru Desa Ban') +
+            (kabupatenDasbor ? 'Laporan ' + esc(kabupatenDasbor)
+              : 'Laporan terbaru ' + esc(user.kabupaten || 'Bali')) +
             '</h2>' +
-          tabelLaporan(daftarDusun, true, user) +
+          tabelLaporan(daftarTerbaru, true, user) +
         '</section>' +
         '<div>' +
           '<section class="kartu"><h2 class="kartu-judul">Komposisi status</h2>' +
             '<p class="kartu-sub">Sebaran seluruh laporan yang tercatat.</p>' +
-            grafikDonat() + '</section>' +
+            grafikDonat(dbW) + '</section>' +
           '<section class="kartu jarak-atas"><h2 class="kartu-judul">Antrean prioritas</h2>' +
             '<p class="kartu-sub">Menunggu verifikasi, skor tertinggi dulu.</p>' +
             listPrioritas +
@@ -1765,15 +1920,19 @@
   /* ---------------- Verifikasi ---------------- */
 
   function tampilanVerifikasi(user, idTerpilih) {
-    var menunggu = db.laporan
+    var terlihat = laporanTerlihat(user);
+    var menunggu = terlihat
       .filter(function (l) { return l.status === 'Menunggu'; })
       .sort(function (a, b) {
         var beda = skor(b).total - skor(a).total;
         return beda !== 0 ? beda : (a.tanggal < b.tanggal ? -1 : 1);
       });
+    var idTerlihat = {};
+    terlihat.forEach(function (l) { idTerlihat[l.id] = true; });
     var diputuskan = db.riwayat
       .filter(function (r) {
-        return r.judul === 'Laporan disetujui' || r.judul === 'Laporan ditolak';
+        return idTerlihat[r.laporanId] &&
+          (r.judul === 'Laporan disetujui' || r.judul === 'Laporan ditolak');
       })
       .sort(function (a, b) {
         if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
@@ -1782,7 +1941,7 @@
       .slice(0, 6);
 
     var kepala = kepalaHalaman('Ruang petugas', 'Verifikasi laporan',
-      'Periksa pengajuan warga dan tentukan keputusannya. Skor hanya membantu urutan.');
+      ('Periksa pengajuan pelapor ' + (user.kabupaten || 'wilayahmu') + '. Skor hanya membantu urutan.'));
 
     var segmen = '<div class="toolbar tanpa-cetak"><div class="segmen" role="group" ' +
       'aria-label="Saring antrean verifikasi">' +
@@ -1803,7 +1962,7 @@
               '<span class="utama"><span class="baris1">' + esc(r.laporanId) + ' &middot; ' +
                 esc(r.judul) + '</span><br>' +
               '<span class="baris2">' + fmtTanggalSingkat(r.tanggal) + ' &middot; ' +
-                esc(l ? l.dusun + ', ' + l.wilayah + ' &middot; ' : '') +
+                esc(l ? l.dusun + ', ' + (l.desa || l.wilayah) + ' &middot; ' : '') +
                 esc(r.keterangan) + '</span></span>' +
               (l ? badgeStatus(l.status) : '') + '</a>';
           }).join('')
@@ -1834,7 +1993,7 @@
       var sk = skor(l);
       return '<tr' + (l.id === terpilih.id ? ' class="terpilih"' : '') + '>' +
         '<td class="id-laporan">' + esc(l.id) + '</td>' +
-        '<td>' + esc(l.dusun) + '<br><small>' + esc(l.wilayah) + '</small></td>' +
+        "<td>" + esc(l.dusun) + '<br><small>' + esc(l.desa || l.wilayah) + '</small></td>' +
         '<td>' + fmtTanggalSingkat(l.tanggal) + '</td>' +
         '<td>' + l.keluarga + ' keluarga</td>' +
         '<td><b>' + fmtAngka(l.kebutuhanLiter) + ' L</b></td>' +
@@ -1917,7 +2076,7 @@
           : menunggu.length + ' laporan menunggu, diurutkan dari skor prioritas tertinggi.') +
           '</p>' +
         (modeVerifikasi === 'board'
-          ? boardLaporan(db.laporan.filter(function (l) {
+          ? boardLaporan(terlihat.filter(function (l) {
               return l.status !== 'Dibatalkan';
             }), user)
           : '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
@@ -1960,7 +2119,7 @@
   }
 
   function tampilanDistribusi(user, idTerpilih) {
-    var siapSalur = db.laporan.filter(function (l) {
+    var siapSalur = laporanTerlihat(user).filter(function (l) {
       return l.status === 'Disetujui' || l.status === 'Ditangani';
     });
     siapSalur.sort(function (a, b) {
@@ -1990,22 +2149,22 @@
       tanggal: sumberNilai ? sumberNilai.tanggal : hariIni(),
       volume: sumberNilai ? sumberNilai.volumeLiter
         : (terpilih ? terpilih.kebutuhanLiter : ''),
-      petugas: sumberNilai ? sumberNilai.petugas : 'Petugas Desa Ban',
+      petugas: sumberNilai ? sumberNilai.petugas : user.nama,
       status: sumberNilai ? sumberNilai.status : 'Terjadwal'
     };
 
     var opsiLaporan = siapSalur.map(function (l) {
       return '<option value="' + esc(l.id) + '"' +
         (terpilih && l.id === terpilih.id ? ' selected' : '') + '>' +
-        esc(l.id) + ' &middot; ' + esc(l.dusun) + ', ' + esc(l.wilayah) + '</option>';
+        esc(l.id) + ' &middot; ' + esc(l.dusun) + ', ' + esc(l.desa || l.wilayah) + '</option>';
     }).join('');
     if (catatanEdit && terpilih && siapSalur.indexOf(terpilih) === -1) {
       opsiLaporan = '<option value="' + esc(terpilih.id) + '" selected>' +
         esc(terpilih.id) + ' &middot; ' + esc(terpilih.dusun) + ', ' +
-        esc(terpilih.wilayah) + '</option>' + opsiLaporan;
+        esc(terpilih.desa || terpilih.wilayah) + '</option>' + opsiLaporan;
     }
 
-    var riwayatSalur = db.distribusi.slice().sort(function (a, b) {
+    var riwayatSalur = distribusiTerlihat(user).slice().sort(function (a, b) {
       if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
       return b.id - a.id;
     });
@@ -2024,7 +2183,7 @@
           d.id + '">Tandai selesai</button>' + aksi;
       }
       return '<tr><td class="id-laporan">' + esc(d.laporanId) + '</td>' +
-        '<td>' + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? l.wilayah : '') +
+        "<td>" + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? (l.desa || l.wilayah) : '') +
           '</small></td>' +
         '<td>' + fmtTanggalSingkat(d.tanggal) + '</td>' +
         '<td><b>' + fmtAngka(d.volumeLiter) + ' L</b></td>' +
@@ -2079,7 +2238,7 @@
           '<a class="btn btn-primer" href="#/verifikasi">Verifikasi laporan dulu</a>');
 
     var isi = kepalaHalaman('Ruang petugas', 'Distribusi air',
-        'Jadwalkan tangki, tandai realisasinya, dan jaga stok posko tetap tercatat.') +
+        ('Jadwalkan tangki untuk laporan ' + (user.kabupaten || 'wilayahmu') + ', tandai realisasinya, dan jaga stok tetap tercatat.')) +
       panelStok() +
       '<div class="duo-balik jarak-atas">' +
         '<section class="kartu"><h2 class="kartu-judul">' +
@@ -2124,14 +2283,15 @@
   /* ---------------- Rekapitulasi ---------------- */
 
   function penyaluranRekap() {
-    return db.distribusi
+    var user = penggunaAktif();
+    return (user ? distribusiTerlihat(user) : db.distribusi)
       .filter(function (d) { return !d.status || d.status === 'Selesai'; })
       .filter(function (d) {
         var l = cariLaporan(d.laporanId);
         if (rekap.dari && d.tanggal < rekap.dari) return false;
         if (rekap.sampai && d.tanggal > rekap.sampai) return false;
-        if (rekap.wilayah !== 'semua' && (!l || l.wilayah !== rekap.wilayah)) return false;
-        if (rekap.dusun !== 'semua' && (!l || l.dusun !== rekap.dusun)) return false;
+        if (rekap.wilayah !== 'semua' && (!l || l.kabupaten !== rekap.wilayah)) return false;
+        if (rekap.dusun !== 'semua' && (!l || (l.desa || l.wilayah) !== rekap.dusun)) return false;
         return true;
       })
       .sort(function (a, b) {
@@ -2151,14 +2311,14 @@
     }, 0);
 
     var opsiWilayah = '<option value="semua"' +
-      (rekap.wilayah === 'semua' ? ' selected' : '') + '>Semua wilayah</option>' +
-      window.SIAGA.WILAYAH.map(function (w) {
+      (rekap.wilayah === 'semua' ? ' selected' : '') + '>Semua kabupaten/kota</option>' +
+      window.SIAGA.KABUPATEN.map(function (w) {
         return '<option value="' + esc(w) + '"' +
           (rekap.wilayah === w ? ' selected' : '') + '>' + esc(w) + '</option>';
       }).join('');
     var opsiDusun = '<option value="semua"' +
-      (rekap.dusun === 'semua' ? ' selected' : '') + '>Semua dusun</option>' +
-      window.SIAGA.DUSUN.map(function (d) {
+      (rekap.dusun === 'semua' ? ' selected' : '') + '>Semua desa/kelurahan</option>' +
+      window.SIAGA.DESA_BALI.map(function (d) {
         return '<option value="' + esc(d) + '"' +
           (rekap.dusun === d ? ' selected' : '') + '>' + esc(d) + '</option>';
       }).join('');
@@ -2166,7 +2326,7 @@
     var baris = selesai.map(function (d) {
       var l = cariLaporan(d.laporanId);
       return '<tr><td class="id-laporan">' + esc(d.laporanId) + '</td>' +
-        '<td>' + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? l.wilayah : '') +
+        "<td>" + esc(l ? l.dusun : '-') + '<br><small>' + esc(l ? (l.desa || l.wilayah) : '') +
           '</small></td>' +
         '<td>' + fmtTanggalSingkat(d.tanggal) + '</td>' +
         '<td><b>' + fmtAngka(d.volumeLiter) + ' L</b></td>' +
@@ -2185,9 +2345,10 @@
     }).join('');
 
 
-    var isi = kepalaHalaman('Ruang petugas', 'Rekap penyaluran',
-        'Hanya penyaluran berstatus Selesai yang dihitung. Rentang bawaan ' +
-        '1–9 Desember 2026 untuk Desa Ban, sesuai catatan awal posko.',
+    var isi = kepalaHalaman(user.peran === 'admin' ? 'Ruang admin' : 'Ruang petugas',
+        'Rekap penyaluran',
+        'Hanya penyaluran berstatus Selesai yang dihitung' +
+        (user.peran === 'petugas' ? ' untuk ' + user.kabupaten : ' se-Provinsi Bali') + '.',
         '<span class="tanpa-cetak" style="display:inline-flex;gap:10px;flex-wrap:wrap">' +
           '<button type="button" class="btn btn-garis" data-aksi="unduh-csv">' +
             ikon('unduh') + 'Unduh CSV</button>' +
@@ -2199,9 +2360,9 @@
             '<input id="rekap-dari" type="date" value="' + esc(rekap.dari) + '"></div>' +
           '<div class="field"><label for="rekap-sampai">Sampai tanggal</label>' +
             '<input id="rekap-sampai" type="date" value="' + esc(rekap.sampai) + '"></div>' +
-          '<div class="field"><label for="rekap-wilayah">Wilayah</label>' +
+          "<div class=\"field\"><label for=\"rekap-wilayah\">Kabupaten/kota</label>" +
             '<select id="rekap-wilayah">' + opsiWilayah + '</select></div>' +
-          '<div class="field"><label for="rekap-dusun">Dusun</label>' +
+          "<div class=\"field\"><label for=\"rekap-dusun\">Desa/kelurahan</label>" +
             '<select id="rekap-dusun">' + opsiDusun + '</select></div>' +
           '<button type="button" class="btn btn-primer" data-aksi="terapkan-rekap">' +
             'Terapkan saringan</button>' +
@@ -2215,8 +2376,8 @@
           deltaHtml(null, 'catatan terealisasi')) +
       '</div>' +
       '<div class="duo-sama">' +
-        '<section class="kartu"><h2 class="kartu-judul">Volume per dusun</h2>' +
-          '<p class="kartu-sub">Dusun mana yang sudah menerima paling banyak.</p>' +
+        "<section class=\"kartu\"><h2 class=\"kartu-judul\">Volume per desa</h2>" +
+          '<p class="kartu-sub">Desa/kelurahan mana yang sudah menerima paling banyak.</p>' +
           grafikBatangPerDusun(selesai) + '</section>' +
         '<section class="kartu"><h2 class="kartu-judul">Penyaluran selesai</h2>' +
           '<p class="kartu-sub">' + selesai.length + ' catatan pada saringan ini (' +
@@ -2239,6 +2400,205 @@
     app.innerHTML = kerangka(user, 'rekapitulasi', isi);
   }
 
+  /* ---------------- Admin: dasbor Bali & kelola pengguna ---------------- */
+
+  function tampilanDasborAdmin(user) {
+    var s = window.SIAGA.hitungStatistik(db);
+    var acuan = tanggalAcuanSkor();
+    var persenSelesai = s.total ? (s.selesai / s.total) * 100 : 0;
+    var penggunaAktifCount = db.users.filter(function (u) {
+      return u.aktif !== false;
+    }).length;
+    var hero = '<section class="hero-card">' +
+      '<span class="hero-card-label">Air disalurkan se-Bali</span>' +
+      '<span class="hero-card-angka">' + fmtAngka(s.airTercatat) +
+        ' <small>liter</small></span>' +
+      '<span class="hero-card-sub">' + fmtAngka(s.keluargaPenerima) +
+        ' keluarga menerima dari ' + fmtAngka(s.penyaluranSelesai) +
+        ' penyaluran selesai di 9 kabupaten/kota.</span>' +
+      '<span class="hero-card-kaki"><span>Stok tangki ' +
+        fmtAngka(db.stok.sisa) + ' L</span>' +
+        '<a href="#/rekapitulasi">Lihat rekap ' + ikon('panah') + '</a></span>' +
+      '</section>';
+    var barisKab = window.SIAGA.KABUPATEN.map(function (kab) {
+      var pk = s.perKabupaten[kab] || { total: 0, menunggu: 0, selesai: 0, airTercatat: 0 };
+      return '<tr><td>' + esc(kab) + '</td><td><b>' + pk.total + '</b></td>' +
+        '<td>' + pk.menunggu + '</td><td>' + pk.selesai + '</td>' +
+        '<td><b>' + fmtAngka(pk.airTercatat) + ' L</b></td></tr>';
+    }).join('');
+    var terbaru = urutTerbaru(db.laporan).slice(0, 6);
+    var isi = kepalaHalaman('Ruang admin', 'Dasbor Provinsi Bali',
+        'Ringkasan semua kabupaten/kota sampai ' + fmtTanggal(acuan) +
+        '. Verifikasi dan distribusi tetap tugas petugas wilayah.',
+        '<a class="btn btn-garis" href="#/rekapitulasi">' + ikon('unduh') +
+          'Rekap</a>' +
+        '<a class="btn btn-primer" href="#/kelola-pengguna">' + ikon('plus') +
+          'Kelola pengguna</a>') +
+      '<div class="baris-kpi dengan-hero">' + hero +
+        kartuKpi('Total laporan', fmtAngka(s.total),
+          deltaHtml(null, 'di 9 kabupaten/kota')) +
+        kartuKpi('Menunggu verifikasi', fmtAngka(s.menunggu),
+          deltaHtml(null, 'di antrean petugas wilayah')) +
+        kartuKpi('Pengguna aktif', fmtAngka(penggunaAktifCount),
+          deltaHtml(null, Math.round(persenSelesai) + '% laporan selesai')) +
+      '</div>' +
+      '<div class="grid-grafik">' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Laporan masuk vs penyaluran</h2>' +
+          '<p class="kartu-sub">Se-Bali, per hari, 7 hari terakhir.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikBatangBerpasangan(db) + '</section>' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Penyelesaian laporan</h2>' +
+          '<p class="kartu-sub">' + s.selesai + ' dari ' + s.total +
+          ' laporan sudah selesai.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikGauge(persenSelesai, 'laporan selesai') + '</section>' +
+        '<section class="kartu"><div class="kepala-kartu"><div>' +
+          '<h2 class="kartu-judul">Volume air disalurkan</h2>' +
+          '<p class="kartu-sub">Liter per hari, 7 hari terakhir.</p></div>' +
+          '<span class="kebab" aria-hidden="true">' + ikon('kebab') + '</span></div>' +
+          grafikGarisAir(db) + '</section>' +
+      '</div>' +
+      '<div class="duo jarak-atas">' +
+        '<section class="kartu"><h2 class="kartu-judul">Per kabupaten/kota</h2>' +
+          '<p class="kartu-sub">Total, menunggu, selesai, dan air tersalurkan.</p>' +
+          '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+          '<th>Wilayah</th><th>Total</th><th>Menunggu</th><th>Selesai</th><th>Air</th>' +
+          '</tr></thead><tbody>' + barisKab + '</tbody></table></div>' +
+          '<h2 class="kartu-judul jarak-atas">Laporan terbaru se-Bali</h2>' +
+          tabelLaporan(terbaru, true, user) +
+        '</section>' +
+        '<div><section class="kartu"><h2 class="kartu-judul">Komposisi status</h2>' +
+          '<p class="kartu-sub">Sebaran seluruh laporan Bali.</p>' +
+          grafikDonat(db) + '</section>' +
+          '<section class="kartu jarak-atas"><h2 class="kartu-judul">Akun terdaftar</h2>' +
+          '<p class="kartu-sub">' + db.users.length + ' akun: ' +
+            db.users.filter(function (u) { return u.peran === 'pelapor'; }).length +
+            ' pelapor, ' +
+            db.users.filter(function (u) { return u.peran === 'petugas'; }).length +
+            ' petugas, ' +
+            db.users.filter(function (u) { return u.peran === 'admin'; }).length +
+            ' admin.</p>' +
+          '<p class="jarak-atas"><a class="tautan-aksi" href="#/kelola-pengguna">' +
+            'Buka kelola pengguna ' + ikon('panah') + '</a></p></section></div>' +
+      '</div>';
+    app.innerHTML = kerangka(user, 'dasbor', isi);
+  }
+
+  function penggunaTersaring() {
+    return db.users.filter(function (u) {
+      if (saringPengguna.peran !== 'semua' && u.peran !== saringPengguna.peran) {
+        return false;
+      }
+      if (saringPengguna.kabupaten !== 'semua' &&
+          u.kabupaten !== saringPengguna.kabupaten) return false;
+      if (saringPengguna.kata) {
+        var teks = (u.nama + ' ' + u.email + ' ' + (u.kabupaten || '') +
+          ' ' + (u.desa || '') + ' ' + u.peran).toLowerCase();
+        if (teks.indexOf(saringPengguna.kata.toLowerCase()) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function tampilanKelolaPengguna(user) {
+    var daftar = penggunaTersaring();
+    var edit = null;
+    db.users.forEach(function (u) { if (u.id === editPenggunaId) edit = u; });
+    var nilai = edit || { nama: '', email: '', telepon: '', peran: 'pelapor',
+      kabupaten: 'Kab. Badung', desa: 'Desa Mengwi' };
+    var opsiPeran = ['pelapor', 'petugas', 'admin'].map(function (r) {
+      return '<option value="' + r + '"' + (nilai.peran === r ? ' selected' : '') +
+        '>' + r + '</option>';
+    }).join('');
+    var baris = daftar.map(function (u) {
+      return '<tr><td><b>' + esc(u.nama) + '</b><br><small class="mono">' +
+          esc(u.email) + '</small></td>' +
+        '<td>' + esc(u.peran) + '</td>' +
+        '<td>' + esc(u.desa || '-') + '<br><small>' +
+          esc(u.kabupaten || 'Provinsi Bali') + '</small></td>' +
+        '<td>' + (u.aktif === false
+          ? '<span class="badge badge-ditolak">Nonaktif</span>'
+          : '<span class="badge badge-selesai">Aktif</span>') + '</td>' +
+        '<td><span class="aksi-tabel">' +
+          '<button type="button" data-aksi="admin-edit" data-id="' + u.id + '">Ubah</button>' +
+          '<button type="button" data-aksi="admin-aktif" data-id="' + u.id + '">' +
+            (u.aktif === false ? 'Aktifkan' : 'Nonaktifkan') + '</button>' +
+          '<button type="button" data-aksi="admin-reset" data-id="' + u.id +
+            '">Reset sandi</button>' +
+        '</span></td></tr>';
+    }).join('');
+    var isi = kepalaHalaman('Ruang admin', 'Kelola pengguna',
+        'Buat dan atur akun pelapor desa, petugas wilayah, dan admin. ' +
+        'Akun nonaktif tidak bisa masuk.') +
+      '<div class="duo-balik">' +
+        '<section class="kartu"><h2 class="kartu-judul">' +
+          (edit ? 'Ubah pengguna' : 'Tambah pengguna') + '</h2>' +
+          '<p class="kartu-sub">' + (edit
+            ? 'Email tidak diubah. Isi kata sandi hanya untuk reset.'
+            : 'Kata sandi awal minimal 8 karakter, sampaikan ke pemilik akun.') +
+          '</p>' +
+          '<div class="galat" id="galat-pengguna"></div>' +
+          '<form id="form-pengguna" novalidate><div class="form-grid">' +
+            '<div class="field"><label for="pengguna-nama">Nama</label>' +
+              '<input id="pengguna-nama" type="text" value="' + esc(nilai.nama) + '" required></div>' +
+            '<div class="field"><label for="pengguna-email">Email</label>' +
+              '<input id="pengguna-email" type="email" value="' + esc(nilai.email) + '"' +
+              (edit ? ' readonly' : ' required') + '></div>' +
+            '<div class="field"><label for="pengguna-telepon">Telepon</label>' +
+              '<input id="pengguna-telepon" type="tel" value="' +
+              esc(nilai.telepon || '') + '"></div>' +
+            '<div class="field"><label for="pengguna-peran">Peran</label>' +
+              '<select id="pengguna-peran">' + opsiPeran + '</select></div>' +
+            '<div class="field"><label for="pengguna-kabupaten">Kabupaten/kota</label>' +
+              '<select id="pengguna-kabupaten">' +
+              opsiSelect(window.SIAGA.KABUPATEN, nilai.kabupaten) + '</select></div>' +
+            '<div class="field"><label for="pengguna-desa">Desa/kelurahan</label>' +
+              '<select id="pengguna-desa">' +
+              opsiSelect(window.SIAGA.DESA_BALI, nilai.desa) + '</select>' +
+              '<div class="bantuan">Wajib untuk pelapor; petugas/admin boleh abaikan.</div></div>' +
+          '</div>' +
+          fieldKataSandi('pengguna-sandi',
+            edit ? 'Kata sandi baru (boleh kosong)' : 'Kata sandi awal',
+            edit ? 'Kosongkan bila tidak direset' : 'Minimal 8 karakter',
+            'new-password') +
+          '<div class="aksi-dua">' +
+            (edit ? '<button type="button" class="btn btn-garis" ' +
+              'data-aksi="admin-batal-edit">Batal ubah</button>' : '') +
+            '<button type="submit" class="btn btn-primer">' +
+              (edit ? 'Simpan perubahan' : 'Buat akun') + '</button>' +
+          '</div></form></section>' +
+        '<section class="kartu"><h2 class="kartu-judul">Semua pengguna</h2>' +
+          '<p class="kartu-sub">' + daftar.length + ' dari ' + db.users.length +
+          ' akun tampil.</p>' +
+          '<div class="toolbar tanpa-cetak">' +
+            '<div class="field tumbuh"><label class="sr-saja" for="cari-pengguna">Cari pengguna</label>' +
+              '<input id="cari-pengguna" type="search" placeholder="Cari nama, email, desa..." value="' +
+              esc(saringPengguna.kata) + '"></div>' +
+            '<div class="field"><label class="sr-saja" for="saring-peran">Peran</label>' +
+              '<select id="saring-peran">' +
+                '<option value="semua"' + (saringPengguna.peran === 'semua' ? ' selected' : '') + '>Semua peran</option>' +
+                ['pelapor', 'petugas', 'admin'].map(function (r) {
+                  return '<option value="' + r + '"' +
+                    (saringPengguna.peran === r ? ' selected' : '') + '>' + r + '</option>';
+                }).join('') + '</select></div>' +
+            '<div class="field"><label class="sr-saja" for="saring-kabupaten-pengguna">Wilayah</label>' +
+              '<select id="saring-kabupaten-pengguna">' +
+                '<option value="semua"' + (saringPengguna.kabupaten === 'semua' ? ' selected' : '') + '>Semua wilayah</option>' +
+                opsiSelect(window.SIAGA.KABUPATEN, saringPengguna.kabupaten) +
+              '</select></div>' +
+          '</div>' +
+          (daftar.length
+            ? '<div class="tabel-bungkus"><table class="tabel"><thead><tr>' +
+              '<th>Pengguna</th><th>Peran</th><th>Wilayah</th><th>Status</th><th>Aksi</th>' +
+              '</tr></thead><tbody>' + baris + '</tbody></table></div>'
+            : kosongHtml('Tidak ada pengguna', 'Tidak ada akun yang cocok dengan saringan.')) +
+        '</section>' +
+      '</div>';
+    app.innerHTML = kerangka(user, 'kelola-pengguna', isi);
+  }
+
   function tampilanTidakDitemukan(user) {
     var isi = kepalaHalaman('Siaga Air', 'Halaman tidak ditemukan',
       'Alamat itu tidak ditemukan. Mungkin tautannya salah ketik.') +
@@ -2246,7 +2606,7 @@
       kosongHtml('Halaman tidak ditemukan',
         'Kembali ke halaman utama dan lanjut dari sana.',
         '<a class="btn btn-primer" href="' +
-          (user && user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya') +
+          (user && user.peran === 'pelapor' ? '#/laporan-saya' : '#/dasbor') +
           '">Kembali ke halaman utama</a>') + '</section>';
     app.innerHTML = user ? kerangka(user, '', isi)
       : '<div class="auth"><section class="auth-panel"><div class="auth-form">' +
@@ -2373,11 +2733,12 @@
 
   function unduhCsv() {
     var selesai = penyaluranRekap();
-    var baris = [['ID laporan', 'Tanggal penyaluran', 'Wilayah', 'Dusun', 'Pelapor',
-      'Keluarga penerima', 'Volume (liter)', 'Petugas', 'Status']];
+    var baris = [['ID laporan', 'Tanggal penyaluran', 'Kabupaten/kota', 'Desa/kelurahan',
+      'Dusun', 'Pelapor', 'Keluarga penerima', 'Volume (liter)', 'Petugas', 'Status']];
     selesai.forEach(function (d) {
       var l = cariLaporan(d.laporanId);
-      baris.push([d.laporanId, d.tanggal, l ? l.wilayah : '', l ? l.dusun : '',
+      baris.push([d.laporanId, d.tanggal, l ? l.kabupaten : '',
+        l ? (l.desa || l.wilayah) : '', l ? l.dusun : '',
         l ? l.pelapor : '', l ? l.keluarga : '', d.volumeLiter, d.petugas, 'Selesai']);
     });
     var csv = baris.map(function (r) {
@@ -2423,77 +2784,186 @@
       }).then(segarkanDariServer).then(function () {
         var user = penggunaApi;
         toast('Selamat datang, ' + user.nama + '.');
-        location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+        location.hash = ruteAwal(user);
         render();
       }).catch(function (e) { tampilGalat('galat', e.message); });
     }
     var user = null;
     db.users.forEach(function (u) { if (u.email === email) user = u; });
-    if (!user || user.password !== password) {
-      tampilGalat('galat', 'Email atau kata sandi salah. Coba akun contoh di bawah formulir.');
-      return;
-    }
-    localStorage.setItem(KUNCI_SESI, user.email);
-    toast('Selamat datang, ' + user.nama + '.');
-    location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+    return sandiCocok(user, password).then(function (cocok) {
+      if (!cocok) {
+        tampilGalat('galat', 'Email atau kata sandi salah.');
+        return;
+      }
+      if (user.aktif === false) {
+        tampilGalat('galat', 'Akun ini dinonaktifkan admin. Hubungi admin Siaga Air.');
+        return;
+      }
+      localStorage.setItem(KUNCI_SESI, user.email);
+      toast('Selamat datang, ' + user.nama + '.');
+      location.hash = ruteAwal(user);
+    });
   }
 
-  function tanganiDaftar() {
-    var nama = nilai('nama');
-    var email = nilai('email').toLowerCase();
-    var telepon = nilai('telepon');
-    var password = document.getElementById('password').value;
-    var konfirmasi = document.getElementById('konfirmasi').value;
-    if (!nama || !email || !telepon) {
-      return tampilGalat('galat', 'Nama, email, dan nomor telepon wajib diisi.');
+  function tanganiPengguna(admin) {
+    var nama = nilai('pengguna-nama');
+    var email = nilai('pengguna-email').toLowerCase();
+    var telepon = nilai('pengguna-telepon');
+    var peran = nilai('pengguna-peran');
+    var kabupaten = peran === 'admin' ? null : nilai('pengguna-kabupaten');
+    var desa = peran === 'pelapor' ? nilai('pengguna-desa') : null;
+    var sandiEl = document.getElementById('pengguna-sandi');
+    var sandi = sandiEl ? sandiEl.value : '';
+    if (!nama || !email) {
+      return tampilGalat('galat-pengguna', 'Nama dan email wajib diisi.');
     }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      return tampilGalat('galat', 'Format email tidak valid.');
+      return tampilGalat('galat-pengguna', 'Format email tidak valid.');
     }
-    if (password.length < 6) {
-      return tampilGalat('galat', 'Kata sandi minimal 6 karakter.');
+    if (!editPenggunaId && sandi.length < 8) {
+      return tampilGalat('galat-pengguna', 'Kata sandi awal minimal 8 karakter.');
     }
-    if (password !== konfirmasi) {
-      return tampilGalat('galat', 'Konfirmasi kata sandi tidak sama.');
+    if (editPenggunaId && sandi && sandi.length < 8) {
+      return tampilGalat('galat-pengguna', 'Kata sandi baru minimal 8 karakter.');
     }
     if (modeApi) {
-      return apiFetch('api/auth.php', {
-        method: 'POST',
-        body: { aksi: 'daftar', nama: nama, email: email,
-                telepon: telepon, password: password }
-      }).then(segarkanDariServer).then(function () {
-        toast('Akun tercatat di database. Selamat datang, ' + nama + '.');
-        location.hash = '#/laporan-saya';
+      var janji = editPenggunaId
+        ? apiFetch('api/admin.php', { method: 'PUT', body: {
+            id: editPenggunaId, nama: nama, telepon: telepon, peran: peran,
+            kabupaten: kabupaten, desa: desa } }).then(function () {
+            if (!sandi) return null;
+            return apiFetch('api/admin.php', { method: 'PATCH', body: {
+              aksi: 'reset_sandi', id: editPenggunaId, password_baru: sandi } });
+          })
+        : apiFetch('api/admin.php', { method: 'POST', body: {
+            aksi: 'tambah', nama: nama, email: email, telepon: telepon,
+            password: sandi, peran: peran, kabupaten: kabupaten, desa: desa } });
+      return janji.then(segarkanDariServer).then(function () {
+        toast(editPenggunaId ? 'Pengguna diperbarui di database.'
+          : 'Akun ' + email + ' dibuat di database.');
+        editPenggunaId = null;
         render();
-      }).catch(function (e) { tampilGalat('galat', e.message); });
+      }).catch(function (e) { tampilGalat('galat-pengguna', e.message); });
+    }
+    if (editPenggunaId) {
+      var target = null;
+      db.users.forEach(function (u) { if (u.id === editPenggunaId) target = u; });
+      if (!target) return tampilGalat('galat-pengguna', 'Pengguna tidak ditemukan.');
+      if (target.id === admin.id && peran !== 'admin') {
+        return tampilGalat('galat-pengguna',
+          'Admin tidak bisa menurunkan peran akunnya sendiri.');
+      }
+      target.nama = nama; target.telepon = telepon; target.peran = peran;
+      target.kabupaten = kabupaten; target.desa = desa;
+      target.wilayah = desa ? desa + ', ' + kabupaten : (kabupaten || 'Provinsi Bali');
+      editPenggunaId = null;
+      var selesaiEdit = function () {
+        simpanDb(db);
+        toast('Pengguna diperbarui.');
+        render();
+      };
+      if (sandi) {
+        return hashSandi(sandi).then(function (h) {
+          target.passwordHash = h;
+          delete target.password;
+          selesaiEdit();
+        });
+      }
+      selesaiEdit();
+      return;
     }
     if (db.users.some(function (u) { return u.email === email; })) {
-      return tampilGalat('galat', 'Email sudah terdaftar. Silakan masuk.');
+      return tampilGalat('galat-pengguna', 'Email sudah terdaftar.');
     }
     var idBaru = db.users.reduce(function (maks, u) {
       return Math.max(maks, u.id);
     }, 0) + 1;
-    db.users.push({
-      id: idBaru, nama: nama, email: email, password: password,
-      peran: 'warga', telepon: telepon, wilayah: 'Desa Ban'
+    return hashSandi(sandi).then(function (h) {
+      db.users.push({ id: idBaru, nama: nama, email: email, passwordHash: h,
+        peran: peran, telepon: telepon, kabupaten: kabupaten, desa: desa,
+        aktif: true,
+        wilayah: desa ? desa + ', ' + kabupaten : (kabupaten || 'Provinsi Bali') });
+      simpanDb(db);
+      toast('Akun ' + email + ' dibuat.');
+      render();
     });
-    simpanDb(db);
-    localStorage.setItem(KUNCI_SESI, email);
-    toast('Akun tercatat. Selamat datang, ' + nama + '.');
-    location.hash = '#/laporan-saya';
+  }
+
+  function adminUbahAktif(admin, id) {
+    var target = null;
+    db.users.forEach(function (u) { if (u.id === id) target = u; });
+    if (!target) return;
+    var aktifBaru = target.aktif === false;
+    if (target.id === admin.id && !aktifBaru) {
+      toast('Admin tidak bisa menonaktifkan akunnya sendiri.');
+      return;
+    }
+    return konfirmasi(
+      (aktifBaru ? 'Aktifkan ' : 'Nonaktifkan ') + target.email + '?',
+      aktifBaru ? 'Akun ini bisa masuk lagi.'
+        : 'Akun ini tidak bisa masuk sampai diaktifkan lagi oleh admin.',
+      aktifBaru ? 'Ya, aktifkan' : 'Ya, nonaktifkan').then(function (ya) {
+        if (!ya) return;
+        if (modeApi) {
+          return apiFetch('api/admin.php', { method: 'PATCH', body: {
+            aksi: 'aktif', id: id, aktif: aktifBaru } })
+            .then(segarkanDariServer).then(function () {
+              toast('Status akun diperbarui di database.');
+              render();
+            }).catch(function (e) { toast(e.message); });
+        }
+        target.aktif = aktifBaru;
+        simpanDb(db);
+        toast('Status akun diperbarui.');
+        render();
+      });
+  }
+
+  function adminResetSandi(id) {
+    var sandiEl = document.getElementById('pengguna-sandi');
+    var sandi = sandiEl ? sandiEl.value : '';
+    if (sandi.length < 8) {
+      toast('Isi kata sandi baru (min. 8 karakter) di form pengguna dulu, lalu klik Reset sandi.');
+      if (sandiEl) sandiEl.focus();
+      return;
+    }
+    var target = null;
+    db.users.forEach(function (u) { if (u.id === id) target = u; });
+    if (!target) return;
+    return konfirmasi('Reset kata sandi ' + target.email + '?',
+      'Kata sandi lama tidak berlaku lagi. Sampaikan kata sandi baru ke pemilik akun.',
+      'Ya, reset').then(function (ya) {
+        if (!ya) return;
+        if (modeApi) {
+          return apiFetch('api/admin.php', { method: 'PATCH', body: {
+            aksi: 'reset_sandi', id: id, password_baru: sandi } })
+            .then(segarkanDariServer).then(function () {
+              toast('Kata sandi direset di database.');
+              render();
+            }).catch(function (e) { toast(e.message); });
+        }
+        return hashSandi(sandi).then(function (h) {
+          target.passwordHash = h;
+          delete target.password;
+          simpanDb(db);
+          toast('Kata sandi direset.');
+          render();
+        });
+      });
   }
 
   function tanganiFormLaporan(user, form) {
     var editId = form.getAttribute('data-edit-id');
     var namaPelapor = nilai('nama-pelapor');
-    var alamatWilayah = nilai('alamat-wilayah');
+    var dusun = nilai('dusun-laporan');
+    var alamatWilayah = dusun + ', ' + user.desa + ', ' + user.kabupaten;
     var anggotaKeluarga = Number(nilai('anggota-keluarga'));
     var keluarga = Number(nilai('keluarga'));
     var kondisi = nilai('kondisi');
     var kebutuhan = Number(nilai('kebutuhan'));
     var deskripsi = nilai('deskripsi');
 
-    if (!namaPelapor || !alamatWilayah || !deskripsi) {
+    if (!namaPelapor || !dusun || !deskripsi) {
       return tampilGalat('galat', 'Semua kolom wajib diisi.');
     }
     if (!kondisi) {
@@ -2505,18 +2975,13 @@
         'perkiraan kebutuhan minimal 50 liter.');
     }
 
-    var wilayah = alamatWilayah;
-    window.SIAGA.WILAYAH.forEach(function (w) {
-      if (alamatWilayah.toLowerCase().indexOf(w.toLowerCase()) !== -1) wilayah = w;
-    });
-    var dusun = alamatWilayah.split(',')[0].trim() || alamatWilayah;
-    window.SIAGA.DUSUN.forEach(function (d) {
-      if (alamatWilayah.toLowerCase().indexOf(d.toLowerCase()) !== -1) dusun = d;
-    });
+    // Kabupaten/desa terkunci dari akun pelapor, tidak dari isian form.
+    var wilayah = user.desa;
 
     if (modeApi) {
       var muatan = {
-        pelapor: namaPelapor, wilayah: wilayah, dusun: dusun,
+        pelapor: namaPelapor, kabupaten: user.kabupaten, desa: user.desa,
+        wilayah: wilayah, dusun: dusun,
         alamat_wilayah: alamatWilayah, anggota_keluarga: anggotaKeluarga,
         keluarga: keluarga, kebutuhan_liter: kebutuhan, kondisi: kondisi,
         deskripsi: deskripsi, kontak: namaPelapor,
@@ -2537,8 +3002,7 @@
         } else {
           return infoDialog('Laporan terkirim',
             'Laporan ' + hasil.id + ' sudah tercatat di database MySQL dan ' +
-            'menunggu verifikasi. Cek tabel laporan di phpMyAdmin untuk ' +
-            'melihat baris barunya.')
+            'menunggu verifikasi petugas ' + user.kabupaten + '.')
             .then(function () { location.hash = '#/detail/' + hasil.id; });
         }
       }).catch(function (e) { tampilGalat('galat', e.message); });
@@ -2555,6 +3019,8 @@
       laporan.pelapor = namaPelapor;
       laporan.kontak = namaPelapor;
       laporan.alamatWilayah = alamatWilayah;
+      laporan.kabupaten = user.kabupaten;
+      laporan.desa = user.desa;
       laporan.wilayah = wilayah;
       laporan.dusun = dusun;
       laporan.anggotaKeluarga = anggotaKeluarga;
@@ -2574,7 +3040,8 @@
     var id = 'SA-' + ('00' + db.nomorBerikutnya).slice(-3);
     db.nomorBerikutnya++;
     db.laporan.push({
-      id: id, pelapor: namaPelapor, emailPelapor: user.email,
+      id: id, userId: user.id, pelapor: namaPelapor, emailPelapor: user.email,
+      kabupaten: user.kabupaten, desa: user.desa,
       wilayah: wilayah, dusun: dusun, alamatWilayah: alamatWilayah,
       anggotaKeluarga: anggotaKeluarga, keluarga: keluarga,
       kebutuhanLiter: kebutuhan, kondisi: kondisi, deskripsi: deskripsi,
@@ -2582,8 +3049,12 @@
       tanggal: hariIni(), status: 'Menunggu', foto: fotoSementara
     });
     tambahRiwayat(id, 'Laporan diterima', 'Pengajuan tercatat.');
-    tambahNotifikasi('petugas@siagaair.id', id, 'Laporan baru masuk',
-      id + ' dari ' + dusun + ', ' + wilayah + ' menunggu pemeriksaan.');
+    var petugasTujuan = petugasWilayah(user.kabupaten);
+    if (petugasTujuan) {
+      tambahNotifikasi(petugasTujuan.email, id, 'Laporan baru masuk',
+        id + ' dari ' + dusun + ', ' + wilayah + ', ' + user.kabupaten +
+        ' menunggu pemeriksaan.');
+    }
     if (!simpanDb(db)) return;
     infoDialog('Laporan terkirim',
       'Laporan ' + id + ' sudah tercatat dan menunggu verifikasi. ' +
@@ -2619,11 +3090,8 @@
     var lama = document.getElementById('sandi-lama').value;
     var baru = document.getElementById('sandi-baru').value;
     var ulang = document.getElementById('sandi-ulang').value;
-    if (!modeApi && lama !== user.password) {
-      return tampilGalat('galat-sandi', 'Kata sandi sekarang tidak cocok.');
-    }
-    if (baru.length < 6) {
-      return tampilGalat('galat-sandi', 'Kata sandi baru minimal 6 karakter.');
+    if (baru.length < 8) {
+      return tampilGalat('galat-sandi', 'Kata sandi baru minimal 8 karakter.');
     }
     if (baru === lama) {
       return tampilGalat('galat-sandi', 'Kata sandi baru sama dengan yang lama.');
@@ -2640,17 +3108,25 @@
         render();
       }).catch(function (e) { tampilGalat('galat-sandi', e.message); });
     }
-    user.password = baru;
-    simpanDb(db);
-    toast('Kata sandi berhasil diganti.');
-    render();
+    return sandiCocok(user, lama).then(function (cocok) {
+      if (!cocok) {
+        return tampilGalat('galat-sandi', 'Kata sandi sekarang tidak cocok.');
+      }
+      return hashSandi(baru).then(function (h) {
+        user.passwordHash = h;
+        delete user.password;
+        simpanDb(db);
+        toast('Kata sandi berhasil diganti.');
+        render();
+      });
+    });
   }
 
   function tanganiDistribusi() {
     var laporanId = nilai('laporan');
     var tanggal = nilai('tanggal') || hariIni();
     var volume = Number(nilai('volume'));
-    var petugas = nilai('petugas') || 'Petugas Desa Ban';
+    var petugas = nilai('petugas') || (penggunaAktif() || {}).nama || 'Petugas BPBD';
     var statusPenyaluran = nilai('status-penyaluran');
     var laporan = cariLaporan(laporanId);
     if (!laporan || !(volume >= 50)) {
@@ -2817,7 +3293,7 @@
     e.preventDefault();
     var janji = null;
     if (form.id === 'form-masuk') janji = tanganiMasuk();
-    else if (form.id === 'form-daftar') janji = tanganiDaftar();
+    else if (form.id === 'form-pengguna' && user) janji = tanganiPengguna(user);
     else if (form.id === 'form-laporan' && user) janji = tanganiFormLaporan(user, form);
     else if (form.id === 'form-profil' && user) janji = tanganiProfil(user);
     else if (form.id === 'form-sandi' && user) janji = tanganiGantiSandi(user);
@@ -2841,6 +3317,16 @@
         baru.focus();
         try { baru.setSelectionRange(posisi, posisi); } catch (err) { /* abaikan */ }
       }
+    } else if (el.id === 'cari-pengguna') {
+      saringPengguna.kata = el.value;
+      var posisiPengguna = el.selectionStart;
+      render();
+      var baruPengguna = document.getElementById('cari-pengguna');
+      if (baruPengguna) {
+        baruPengguna.focus();
+        try { baruPengguna.setSelectionRange(posisiPengguna, posisiPengguna); }
+        catch (err) { /* abaikan */ }
+      }
     } else if (['anggota-keluarga', 'keluarga', 'liter-per-orang'].indexOf(el.id) !== -1) {
       perbaruiKalkulator(false);
     }
@@ -2849,7 +3335,19 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
-    if (el.id === 'saring-status') {
+    if (el.id === 'saring-peran') {
+      saringPengguna.peran = el.value;
+      render();
+    } else if (el.id === 'saring-kabupaten-pengguna') {
+      saringPengguna.kabupaten = el.value;
+      render();
+    } else if (el.id === 'pengguna-kabupaten') {
+      var desaSelect = document.getElementById('pengguna-desa');
+      var cocok = window.SIAGA.WILAYAH_BALI.filter(function (w) {
+        return w.kabupaten === el.value;
+      })[0];
+      if (desaSelect && cocok) desaSelect.value = cocok.desa[0];
+    } else if (el.id === 'saring-status') {
       saringLaporanSaya.status = el.value;
       render();
     } else if (el.id === 'urut-laporan') {
@@ -2866,7 +3364,7 @@
       document.getElementById('volume').value =
         terjadwal ? terjadwal.volumeLiter : l.kebutuhanLiter;
       document.getElementById('petugas').value =
-        terjadwal ? terjadwal.petugas : 'Petugas Desa Ban';
+        terjadwal ? terjadwal.petugas : (penggunaAktif() || {}).nama || 'Petugas BPBD';
       document.getElementById('status-penyaluran').value = 'Terjadwal';
     }
   });
@@ -2887,9 +3385,9 @@
       var hasil = user ? cariGlobal(user, target.value) : [];
       if (hasil.length) location.hash = '#/detail/' + hasil[0].id;
     } else if ((e.key === 'Enter' || e.key === ' ') && target &&
-        target.getAttribute && target.getAttribute('data-aksi') === 'saring-dusun') {
+        target.getAttribute && target.getAttribute('data-aksi') === 'saring-kabupaten') {
       e.preventDefault();
-      dusunDasbor = target.getAttribute('data-dusun') || null;
+      kabupatenDasbor = target.getAttribute('data-kabupaten') || null;
       render();
     }
   });
@@ -2940,31 +3438,17 @@
           input.type === 'password' ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
         input.focus();
       }
-    } else if (aksi === 'isi-demo') {
-      e.preventDefault();
-      var peran = tombol.getAttribute('data-peran');
-      var demo = window.SIAGA.AKUN_DEMO.filter(function (u) {
-        return u.peran === peran;
-      })[0];
-      var inputEmail = document.getElementById('email');
-      var inputPassword = document.getElementById('password');
-      if (inputEmail && inputPassword && demo) {
-        inputEmail.value = demo.email;
-        inputPassword.value = demo.password;
-        toast('Akun contoh ' + peran + ' terisi. Tinggal klik Masuk.');
-      }
     } else if (aksi === 'lupa-sandi') {
       e.preventDefault();
       infoDialog('Lupa kata sandi',
-        'Hubungi admin desa di balai desa untuk bantuan pemulihan akun. ' +
-        'Bawa identitas supaya petugas bisa memastikan akun itu milikmu.');
+        'Hubungi admin Siaga Air untuk reset kata sandi. Sebutkan email ' +
+        'akun dan desa/kabupatenmu supaya admin bisa memastikan akun itu milikmu.');
     } else if (aksi === 'reset-data' && modeApi) {
       infoDialog('Data tersimpan di MySQL',
-        'Saat ini terhubung ke MySQL (Laragon), jadi reset tidak menghapus ' +
-        'database dari halaman ini. Untuk mengembalikan data contoh awal, ' +
-        'impor ulang database/schema.sql lewat phpMyAdmin (tab Import).');
+        'Saat ini terhubung ke MySQL di server, jadi data tidak bisa ' +
+        'direset dari halaman ini.');
     } else if (aksi === 'reset-data') {
-      konfirmasi('Reset data demo?',
+      konfirmasi('Reset data lokal?',
         'Semua akun terdaftar, laporan, foto, notifikasi, dan catatan penyaluran ' +
         'di browser ini akan dihapus dan diganti data contoh awal.',
         'Ya, reset').then(function (ya) {
@@ -2977,10 +3461,12 @@
           saringVerifikasi = 'semua';
           modeLaporanSaya = 'tabel';
           modeVerifikasi = 'tabel';
-          dusunDasbor = null;
+          kabupatenDasbor = null;
           editDistribusiId = null;
-          rekap = { dari: '2026-12-01', sampai: '2026-12-09', wilayah: 'Desa Ban', dusun: 'semua' };
-          toast('Data demo sudah direset ke contoh awal.');
+          editPenggunaId = null;
+          saringPengguna = { kata: '', peran: 'semua', kabupaten: 'semua' };
+          rekap = { dari: '2026-11-20', sampai: '2026-12-09', wilayah: 'semua', dusun: 'semua' };
+          toast('Data lokal sudah direset ke contoh awal Bali.');
           location.hash = '#/masuk';
           render();
         });
@@ -3053,10 +3539,21 @@
     } else if (aksi === 'saring-verifikasi') {
       saringVerifikasi = tombol.getAttribute('data-nilai');
       render();
-    } else if (aksi === 'saring-dusun') {
-      var dusun = tombol.getAttribute('data-dusun');
-      dusunDasbor = (!dusun || dusunDasbor === dusun) ? null : dusun;
+    } else if (aksi === 'saring-kabupaten') {
+      var kab = tombol.getAttribute('data-kabupaten');
+      kabupatenDasbor = (!kab || kabupatenDasbor === kab) ? null : kab;
       render();
+    } else if (aksi === 'admin-edit' && user) {
+      editPenggunaId = Number(tombol.getAttribute('data-id'));
+      render();
+      window.scrollTo(0, 0);
+    } else if (aksi === 'admin-batal-edit') {
+      editPenggunaId = null;
+      render();
+    } else if (aksi === 'admin-aktif' && user) {
+      denganLoading(tombol, adminUbahAktif(user, Number(tombol.getAttribute('data-id'))));
+    } else if (aksi === 'admin-reset' && user) {
+      denganLoading(tombol, adminResetSandi(Number(tombol.getAttribute('data-id'))));
     } else if (aksi === 'edit-distribusi') {
       editDistribusiId = Number(tombol.getAttribute('data-id'));
       render();
@@ -3165,7 +3662,7 @@
 
     if (rute === 'masuk' || rute === 'daftar') {
       if (user) {
-        location.hash = user.peran === 'petugas' ? '#/dasbor' : '#/laporan-saya';
+        location.hash = ruteAwal(user);
         return;
       }
       if (rute === 'masuk') tampilanMasuk(); else tampilanDaftar();
@@ -3178,15 +3675,27 @@
       return;
     }
 
-    var ruteWarga = ['laporan-saya', 'buat-laporan', 'edit-laporan'];
-    var rutePetugas = ['dasbor', 'verifikasi', 'distribusi', 'rekapitulasi'];
-    if (user.peran === 'warga' && rutePetugas.indexOf(rute) !== -1) {
-      toast('Halaman itu khusus petugas.');
+    var rutePelapor = ['laporan-saya', 'buat-laporan', 'edit-laporan'];
+    var rutePetugas = ['verifikasi', 'distribusi'];
+    var ruteAdmin = ['kelola-pengguna'];
+    if (user.peran === 'pelapor' &&
+        (rutePetugas.indexOf(rute) !== -1 || ruteAdmin.indexOf(rute) !== -1 ||
+         rute === 'dasbor' || rute === 'rekapitulasi')) {
+      toast('Halaman itu bukan untuk pelapor.');
       location.hash = '#/laporan-saya';
       return;
     }
-    if (user.peran === 'petugas' && ruteWarga.indexOf(rute) !== -1) {
-      toast('Halaman itu khusus warga. Petugas memantau dari dasbor.');
+    if (user.peran === 'petugas' &&
+        (rutePelapor.indexOf(rute) !== -1 || ruteAdmin.indexOf(rute) !== -1)) {
+      toast(ruteAdmin.indexOf(rute) !== -1
+        ? 'Halaman itu khusus admin.'
+        : 'Halaman itu khusus pelapor. Petugas memantau dari dasbor.');
+      location.hash = '#/dasbor';
+      return;
+    }
+    if (user.peran === 'admin' &&
+        (rutePelapor.indexOf(rute) !== -1 || rutePetugas.indexOf(rute) !== -1)) {
+      toast('Admin tidak ikut verifikasi/distribusi. Itu tugas petugas wilayah.');
       location.hash = '#/dasbor';
       return;
     }
@@ -3212,6 +3721,7 @@
       case 'verifikasi': tampilanVerifikasi(user, param); break;
       case 'distribusi': tampilanDistribusi(user, param); break;
       case 'rekapitulasi': tampilanRekap(user); break;
+      case 'kelola-pengguna': tampilanKelolaPengguna(user); break;
       default: tampilanTidakDitemukan(user);
     }
     window.scrollTo(0, 0);

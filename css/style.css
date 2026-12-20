@@ -1006,3 +1006,26 @@ button[disabled] { opacity: 0.55; cursor: wait; }
   .tabel-bungkus { display: block !important; }
   .list-mobile { display: none !important; }
 }
+
+/* Ringkasan per kabupaten/kota (dasbor petugas/admin) */
+.daftar-wilayah { display: grid; gap: 6px; margin: 4px 0 8px; }
+.baris-wilayah {
+  display: grid; grid-template-columns: 150px 1fr auto; align-items: center;
+  gap: 12px; width: 100%; padding: 9px 12px; border: 1px solid var(--garis);
+  border-radius: 10px; background: var(--kartu); color: var(--teks);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.baris-wilayah:hover { background: var(--muted); }
+.baris-wilayah.aktif { background: var(--muted); font-weight: 600; }
+.meteran-wilayah {
+  height: 8px; border-radius: 99px; background: var(--muted);
+  overflow: hidden; display: block;
+}
+.meteran-wilayah > span {
+  display: block; height: 100%; border-radius: 99px; background: var(--aksen);
+}
+.hitung-wilayah { color: var(--teks-2); white-space: nowrap; }
+@media (max-width: 640px) {
+  .baris-wilayah { grid-template-columns: 110px 1fr; }
+  .hitung-wilayah { grid-column: 1 / -1; }
+}

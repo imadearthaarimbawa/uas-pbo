@@ -32,7 +32,7 @@ final class DistribusiController extends ApiController
 
 
         $pdo = db();
-        // Semua endpoint distribusi khusus petugas; sesi warga ditolak 403.
+        // Semua endpoint distribusi khusus petugas wilayah; pelapor/admin 403.
         $user = wajibPetugas($pdo);
         $metode = $_SERVER['REQUEST_METHOD'];
 
@@ -76,12 +76,14 @@ final class DistribusiController extends ApiController
             if (!empty($_GET['stok'])) {
                 kirimJson(200, ambilStok($pdo));
             }
-            $stmt = $pdo->query(
-                'SELECT d.*, l.wilayah, l.dusun
+            $stmt = $pdo->prepare(
+                'SELECT d.*, l.wilayah, l.dusun, l.kabupaten
                    FROM distribusi d
                    JOIN laporan l ON l.id = d.laporan_id
+                  WHERE l.kabupaten = :kabupaten
                   ORDER BY d.tanggal DESC, d.id DESC'
             );
+            $stmt->execute([':kabupaten' => $user['kabupaten']]);
             kirimJson(200, array_map('formatDistribusi', $stmt->fetchAll()));
         }
 
@@ -117,12 +119,13 @@ final class DistribusiController extends ApiController
             $statusAkhir = $statusPenyaluran === 'Selesai' ? 'Selesai' : 'Ditangani';
             $tanggal = $b['tanggal'] ?? date('Y-m-d');
 
-            $stmt = $pdo->prepare('SELECT id, wilayah, dusun, email_pelapor, status FROM laporan WHERE id = :id');
+            $stmt = $pdo->prepare('SELECT id, kabupaten, desa, wilayah, dusun, email_pelapor, status FROM laporan WHERE id = :id');
             $stmt->execute([':id' => $b['laporan_id']]);
             $laporan = $stmt->fetch();
             if (!$laporan) {
                 kirimJson(404, ['error' => 'Laporan tidak ditemukan.']);
             }
+            pastikanWilayahPetugas($laporan, $user);
             if (!in_array($laporan['status'], ['Disetujui', 'Ditangani', 'Selesai'], true)) {
                 kirimJson(422, ['error' => 'Laporan ' . $b['laporan_id']
                     . ' belum disetujui, jadi belum bisa dijadwalkan penyaluran.']);
@@ -228,7 +231,7 @@ final class DistribusiController extends ApiController
                 kirimJson(422, ['error' => 'Isi id catatan distribusi.']);
             }
             $stmt = $pdo->prepare(
-                'SELECT d.*, l.dusun, l.wilayah, l.email_pelapor
+                'SELECT d.*, l.dusun, l.wilayah, l.kabupaten, l.email_pelapor
                    FROM distribusi d JOIN laporan l ON l.id = d.laporan_id
                   WHERE d.id = :id'
             );
@@ -237,6 +240,7 @@ final class DistribusiController extends ApiController
             if (!$catatan) {
                 kirimJson(404, ['error' => 'Catatan distribusi tidak ditemukan.']);
             }
+            pastikanWilayahPetugas($catatan, $user);
 
             $pdo->beginTransaction();
             try {
@@ -282,12 +286,13 @@ final class DistribusiController extends ApiController
                 $laporanIdBaru = ($metode === 'PUT' && !empty($b['laporan_id']))
                     ? $b['laporan_id'] : $catatan['laporan_id'];
                 if ($laporanIdBaru !== $catatan['laporan_id']) {
-                    $cek = $pdo->prepare('SELECT id, status, dusun, email_pelapor FROM laporan WHERE id = :id');
+                    $cek = $pdo->prepare('SELECT id, kabupaten, status, dusun, email_pelapor FROM laporan WHERE id = :id');
                     $cek->execute([':id' => $laporanIdBaru]);
                     $laporanBaru = $cek->fetch();
                     if (!$laporanBaru) {
                         throw new Exception('Laporan tujuan tidak ditemukan.', 422);
                     }
+                    pastikanWilayahPetugas($laporanBaru, $user);
                     if (!in_array($laporanBaru['status'],
                             ['Disetujui', 'Ditangani', 'Selesai'], true)) {
                         throw new Exception('Laporan ' . $laporanIdBaru
